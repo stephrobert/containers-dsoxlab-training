@@ -24,7 +24,7 @@ skills:
   - cgroups
 distros:
   - debian13
-doc_url: https://www.stephane-robert.info/docs/conteneurisation/lancer-une-image-sans-moteur/
+doc_url: https://www.stephane-robert.info/en/docs/conteneurisation/exam-run-an-image-without-an-engine/
 lab_type: challenge
 exam_passing_score: 75
 estimated_time: 45m
