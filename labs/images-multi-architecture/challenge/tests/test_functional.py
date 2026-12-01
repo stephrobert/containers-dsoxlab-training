@@ -99,18 +99,15 @@ def _variantes_attendues(variants) -> bool:
     } and len({entry["digest"] for entry in variants}) == 2
 
 
-MESSAGE_DEUX_VARIANTES = message(
-    en="A release needs two distinct image variants, one Linux AMD64 and one "
-       "Linux ARM64. Provenance attestation manifests do not count.",
-    fr="Une release exige deux variantes d'image distinctes, Linux AMD64 et "
-       "Linux ARM64. Les manifestes d'attestation de provenance ne comptent pas.",
-)
-
-
 def _tirer(host, architecture: str) -> str:
     """Tire la variante par le digest de son manifeste et rend sa référence."""
     variants = _image_variants(_exiger_l_index(host)["index"].get("manifests", []))
-    assert _variantes_attendues(variants), MESSAGE_DEUX_VARIANTES
+    assert _variantes_attendues(variants), message(
+        en="A release needs two distinct image variants, one Linux AMD64 and one "
+           "Linux ARM64. Provenance attestation manifests do not count.",
+        fr="Une release exige deux variantes d'image distinctes, Linux AMD64 et "
+           "Linux ARM64. Les manifestes d'attestation de provenance ne comptent pas.",
+    )
     selected = next(
         entry for entry in variants if entry["platform"]["architecture"] == architecture
     )
@@ -138,7 +135,12 @@ def test_l_index_est_publie_a_la_reference(host):
 
 def test_l_index_porte_amd64_et_arm64_sur_deux_manifestes_distincts(host):
     variants = _image_variants(_exiger_l_index(host)["index"].get("manifests", []))
-    assert _variantes_attendues(variants), MESSAGE_DEUX_VARIANTES
+    assert _variantes_attendues(variants), message(
+        en="A release needs two distinct image variants, one Linux AMD64 and one "
+           "Linux ARM64. Provenance attestation manifests do not count.",
+        fr="Une release exige deux variantes d'image distinctes, Linux AMD64 et "
+           "Linux ARM64. Les manifestes d'attestation de provenance ne comptent pas.",
+    )
 
 
 ARCHITECTURES = pytest.mark.parametrize("architecture", ["amd64", "arm64"])
