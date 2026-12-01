@@ -220,7 +220,7 @@ consensus et son état de contrôle à protéger.
 |---|---|---|---|---|---|
 | `runtime-lancer-un-bundle` | Lancer un bundle OCI avec runc, en lecture seule et détaché | c1 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurisation/runtime-oci/) |
 | `runtime-qui-appelle-qui` | Lire qui appelle qui : Podman, conmon, containerd et son shim | c1 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurisation/runtime-moteur-orchestrateur/) |
-| `epreuve-lancer-une-image-sans-moteur` | Lancer une image sans moteur | c1 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurisation/lancer-une-image-sans-moteur/) |
+| `epreuve-lancer-une-image-sans-moteur` | Lancer une image sans moteur | c1 | - | 1 VM | [guide](https://www.stephane-robert.info/en/docs/conteneurisation/exam-run-an-image-without-an-engine/) |
 
 ### Utiliser les conteneurs
 
