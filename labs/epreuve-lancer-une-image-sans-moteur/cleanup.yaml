@@ -1,0 +1,28 @@
+---
+# Joué par `dsoxlab clean` et `dsoxlab reset` : supprime les conteneurs runc
+# lancés depuis /srv/epreuve, puis les fichiers de l'épreuve. Les paquets
+# restent : les autres labs du niveau 1 s'en servent.
+#
+# Seuls les conteneurs dont le bundle est sous /srv/epreuve sont supprimés :
+# Podman et containerd pilotent runc eux aussi, et leurs conteneurs ne sont pas
+# ceux de cette épreuve.
+- name: Défaire l'épreuve epreuve-lancer-une-image-sans-moteur
+  hosts: lab_target
+  become: true
+  tasks:
+    - name: Supprimer les conteneurs runc de l'épreuve
+      ansible.builtin.shell: |
+        if command -v runc > /dev/null; then
+          runc list -f json | jq -r '.[]? | select(.bundle | test("^/srv/epreuve")) | .id' |
+            while read -r id; do runc delete -f "$id" || true; done
+        fi
+      changed_when: true
+
+    - name: Retirer les fichiers de l'épreuve
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /srv/epreuve
+        - /root/.epreuve-sans-moteur.json
+        - /opt/MISSION.md

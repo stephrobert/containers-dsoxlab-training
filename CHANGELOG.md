@@ -29,6 +29,19 @@ of the Docker engine and in which storage mode. That is what
 
 ### Added
 
+- **Level 1 assessment `epreuve-lancer-une-image-sans-moteur` (2026-12-01).**
+  On `oci.lab`, with no engine: copy the `linux/amd64` variant of
+  `busybox:1.37.0` by its digest with skopeo, write a `sha256sum` receipt that
+  covers every blob, unpack a bundle with umoci, and run it with runc under
+  the host name `quai-nord` with a 64 MiB memory cap. Five checks of equal
+  weight, pass mark 75, four hints. It closes the `executer` section.
+- **A challenge or capstone carries at least four checks.** The test
+  `tests/test_quatre_controles.py` counts the collected tests of each lab and
+  refuses a challenge or capstone below four; it also runs as a pre-commit
+  hook. `registry-air-gap` went from 2 to 5 checks and
+  `images-multi-architecture` from 3 to 8, so that one missed step no longer
+  costs half the grade. Their READMEs, in both languages, give the new count.
+
 - **Three guided labs of level 1, played on `oci.lab` with no Docker
   (2026-11-26).** `image-lire-a-la-main` opens an OCI image with skopeo and jq
   and has you find an altered blob; `runtime-lancer-un-bundle` runs busybox

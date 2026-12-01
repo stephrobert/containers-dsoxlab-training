@@ -3,8 +3,10 @@
 Le produit est tiré et publié au setup ; son tag local est retiré.
 Aucune livraison ni somme d'intégrité n'existe au départ.
 
-Deux contrôles valident un reçu portable et une archive Docker complète, puis
-récupèrent et exécutent le produit exact avec le registre d'origine arrêté.
+Cinq contrôles notent la livraison : l'archive est présente, son reçu SHA-256
+correspond, elle porte la configuration et toutes les couches publiées sous
+`dsoxlab-air-gap:livree`, et, registre d'origine arrêté, l'image rechargée garde
+exactement ses couches puis tourne sans réseau ni pull.
 Skopeo lit tous les blobs de l'archive dans un répertoire neuf avant
 d'impliquer Docker : ses couches préexistantes ne peuvent donc pas masquer
 des couches absentes de l'archive. L'essai hors ligne n'utilise que ce

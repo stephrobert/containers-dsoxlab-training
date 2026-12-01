@@ -220,6 +220,7 @@ consensus et son état de contrôle à protéger.
 |---|---|---|---|---|---|
 | `runtime-lancer-un-bundle` | Lancer un bundle OCI avec runc, en lecture seule et détaché | c1 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurisation/runtime-oci/) |
 | `runtime-qui-appelle-qui` | Lire qui appelle qui : Podman, conmon, containerd et son shim | c1 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurisation/runtime-moteur-orchestrateur/) |
+| `epreuve-lancer-une-image-sans-moteur` | Lancer une image sans moteur | c1 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurisation/lancer-une-image-sans-moteur/) |
 
 ### Utiliser les conteneurs
 
@@ -354,7 +355,7 @@ consensus et son état de contrôle à protéger.
 | `capstone-chaine-complete` | Livrer et rétablir une application isolée de bout en bout | c6 | - | 2 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/epreuves/4-reprendre-un-service-inconnu/#passer-lépreuve) |
 | `epreuve-durcir-sans-casser` | Durcir un service sans le casser | c6 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/epreuves/durcir-sans-casser/#passer-lépreuve) |
 
-_98 labs, table générée par `scripts/gen_catalog.py`._
+_99 labs, table générée par `scripts/gen_catalog.py`._
 <!-- LABS:END -->
 
 ## Où en est ce catalogue
