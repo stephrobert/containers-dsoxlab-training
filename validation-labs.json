@@ -2694,6 +2694,71 @@
   "store": "containerd",
   "verdict": "VALIDE"
  },
+ "epreuve-lancer-une-image-sans-moteur": {
+  "apres": {
+   "echecs": [],
+   "passed": 5,
+   "recorded": true,
+   "score": 100,
+   "skipped": 0,
+   "status": "passed",
+   "total": 5
+  },
+  "avant": {
+   "echecs": [
+    "test_chaque_blob_de_la_copie_est_verifie",
+    "test_l_image_est_copiee_au_digest_de_la_reference",
+    "test_le_bundle_est_fabrique_depuis_cette_image",
+    "test_le_conteneur_tourne_sous_le_nom_impose",
+    "test_le_plafond_memoire_est_applique_dans_son_cgroup"
+   ],
+   "passed": 0,
+   "recorded": true,
+   "score": 0,
+   "skipped": 0,
+   "status": "failed",
+   "total": 5
+  },
+  "date": "2026-12-01",
+  "docker": "absent",
+  "duree_s": 30,
+  "ecarts": [],
+  "etapes": [
+   "état photographié : 0 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/5",
+   "après la solution : 5/5",
+   "après clean et run : 0/5",
+   "moteur rendu intact"
+  ],
+  "horodatage": "2026-12-01T12:07:54+01:00",
+  "host": "oci.lab",
+  "id": "epreuve-lancer-une-image-sans-moteur",
+  "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-epreuve-lancer-une-image-sans-moteur.log",
+  "moteurs": {
+   "oci.lab": {
+    "docker": "absent",
+    "store": "aucun"
+   }
+  },
+  "raisons": [],
+  "rejeu": {
+   "echecs": [
+    "test_chaque_blob_de_la_copie_est_verifie",
+    "test_l_image_est_copiee_au_digest_de_la_reference",
+    "test_le_bundle_est_fabrique_depuis_cette_image",
+    "test_le_conteneur_tourne_sous_le_nom_impose",
+    "test_le_plafond_memoire_est_applique_dans_son_cgroup"
+   ],
+   "passed": 0,
+   "recorded": true,
+   "score": 0,
+   "skipped": 0,
+   "status": "failed",
+   "total": 5
+  },
+  "store": "aucun",
+  "verdict": "VALIDE"
+ },
  "epreuve-livrer-une-image": {
   "apres": {
    "echecs": [],
@@ -3774,36 +3839,40 @@
  "images-multi-architecture": {
   "apres": {
    "echecs": [],
-   "passed": 3,
+   "passed": 8,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 3
+   "total": 8
   },
   "avant": {
    "echecs": [
-    "test_each_platform_executes_the_real_workload_and_rejects_invalid_input",
-    "test_published_index_identifies_two_distinct_platforms"
+    "test_l_index_est_publie_a_la_reference",
+    "test_l_index_porte_amd64_et_arm64_sur_deux_manifestes_distincts",
+    "test_la_variante_calcule_une_entree_neuve",
+    "test_la_variante_refuse_une_entree_invalide",
+    "test_le_binaire_de_la_variante_cible_son_architecture"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 8
   },
-  "date": "2026-11-23",
+  "date": "2026-12-01",
   "docker": "29.9.2",
-  "duree_s": 109,
+  "duree_s": 83,
   "ecarts": [],
   "etapes": [
-   "état photographié : 7 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/3",
-   "après la solution : 3/3",
-   "après clean et run : 0/3",
+   "état photographié : 0 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/8",
+   "après la solution : 8/8",
+   "après clean et run : 0/8",
    "moteur rendu intact"
   ],
+  "horodatage": "2026-12-01T12:01:21+01:00",
   "host": "docker.lab",
   "id": "images-multi-architecture",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-images-multi-architecture.log",
@@ -3816,15 +3885,18 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_each_platform_executes_the_real_workload_and_rejects_invalid_input",
-    "test_published_index_identifies_two_distinct_platforms"
+    "test_l_index_est_publie_a_la_reference",
+    "test_l_index_porte_amd64_et_arm64_sur_deux_manifestes_distincts",
+    "test_la_variante_calcule_une_entree_neuve",
+    "test_la_variante_refuse_une_entree_invalide",
+    "test_le_binaire_de_la_variante_cible_son_architecture"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 8
   },
   "store": "containerd",
   "verdict": "VALIDE"
@@ -4399,36 +4471,40 @@
  "registry-air-gap": {
   "apres": {
    "echecs": [],
-   "passed": 2,
+   "passed": 5,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 2
+   "total": 5
   },
   "avant": {
    "echecs": [
-    "test_delivery_is_complete_and_has_a_matching_checksum",
-    "test_delivery_recovers_and_runs_with_the_source_registry_stopped"
+    "test_l_archive_de_livraison_est_presente",
+    "test_l_image_rechargee_registre_arrete_garde_ses_couches",
+    "test_l_image_rechargee_tourne_sans_reseau_ni_pull",
+    "test_la_livraison_porte_sa_configuration_et_toutes_ses_couches",
+    "test_le_recu_sha256_correspond_a_l_archive"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 2
+   "total": 5
   },
-  "date": "2026-11-23",
+  "date": "2026-12-01",
   "docker": "29.9.2",
-  "duree_s": 54,
+  "duree_s": 64,
   "ecarts": [],
   "etapes": [
-   "état photographié : 10 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/2",
-   "après la solution : 2/2",
-   "après clean et run : 0/2",
+   "état photographié : 0 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/5",
+   "après la solution : 5/5",
+   "après clean et run : 0/5",
    "moteur rendu intact"
   ],
+  "horodatage": "2026-12-01T12:00:17+01:00",
   "host": "docker.lab",
   "id": "registry-air-gap",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-registry-air-gap.log",
@@ -4441,15 +4517,18 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_delivery_is_complete_and_has_a_matching_checksum",
-    "test_delivery_recovers_and_runs_with_the_source_registry_stopped"
+    "test_l_archive_de_livraison_est_presente",
+    "test_l_image_rechargee_registre_arrete_garde_ses_couches",
+    "test_l_image_rechargee_tourne_sans_reseau_ni_pull",
+    "test_la_livraison_porte_sa_configuration_et_toutes_ses_couches",
+    "test_le_recu_sha256_correspond_a_l_archive"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 2
+   "total": 5
   },
   "store": "containerd",
   "verdict": "VALIDE"
