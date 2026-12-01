@@ -156,6 +156,7 @@ sections:
     labs:
       - runtime-lancer-un-bundle
       - runtime-qui-appelle-qui
+      - epreuve-lancer-une-image-sans-moteur
   # ── Niveau c1 : utiliser et comprendre les conteneurs ────────────────────
   - id: conteneurs-utilisation
     title: "Use containers"

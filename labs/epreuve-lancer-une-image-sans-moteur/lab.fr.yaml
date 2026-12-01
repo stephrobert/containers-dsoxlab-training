@@ -1,0 +1,16 @@
+# Surcharge française de l'épreuve epreuve-lancer-une-image-sans-moteur. Elle ne porte
+# QUE `title`, `description` et les libellés `criteria` (`id`, `label`) : tout autre
+# champ y est ignoré en silence.
+title: "Lancer une image sans moteur"
+description: "À partir d'une référence d'image, copier l'image par digest, vérifier chacun de ses blobs, fabriquer un bundle OCI et le lancer avec runc sous un nom de machine et un plafond mémoire imposés."
+criteria:
+  - id: image-copiee-par-digest
+    label: "L'image est copiée par digest, et le digest consigné est celui copié"
+  - id: blobs-verifies
+    label: "Chaque blob de la copie est vérifié contre son sha256"
+  - id: bundle-valide
+    label: "Le bundle est fabriqué depuis cette image"
+  - id: conteneur-nomme
+    label: "Le conteneur tourne depuis le bundle sous le nom de machine imposé"
+  - id: memoire-plafonnee
+    label: "Le plafond mémoire est appliqué dans le cgroup du conteneur"

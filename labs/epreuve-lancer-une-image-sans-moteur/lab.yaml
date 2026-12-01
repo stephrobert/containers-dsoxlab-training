@@ -1,0 +1,71 @@
+# Épreuve de fin du niveau 1 « Introduction aux conteneurs », décidée par le
+# propriétaire du site le 2026-11-23 (proposition epreuve-niveau-1 du parcours
+# docker.yaml) et commandée le 2026-12-01.
+#
+# Elle se joue SANS Docker, sur oci.lab (hôte optionnel, rôle sans-docker),
+# comme les labs du niveau 1. À partir d'une référence d'image, l'apprenant
+# copie l'image par digest, vérifie ses blobs, fabrique le bundle et lance le
+# conteneur avec runc, sous un nom de machine et un plafond mémoire imposés.
+# Elle est notée sur l'état final, jamais sur les commandes tapées.
+#
+# Les labs guidés qui l'enseignent (image-lire-a-la-main,
+# runtime-lancer-un-bundle, conteneur-limiter-a-la-main) travaillent sur
+# d'autres chemins, d'autres identifiants et ne posent jamais de plafond par le
+# config.json : ils ne donnent pas la solution.
+id: epreuve-lancer-une-image-sans-moteur
+title: "Run an image without an engine"
+level: c1
+description: "From an image reference, copy the image by digest, verify every blob, build an OCI bundle and run it with runc under an imposed host name and memory cap."
+skills:
+  - oci
+  - skopeo
+  - umoci
+  - runc
+  - cgroups
+distros:
+  - debian13
+doc_url: https://www.stephane-robert.info/docs/conteneurisation/lancer-une-image-sans-moteur/
+lab_type: challenge
+exam_passing_score: 75
+estimated_time: 45m
+runtime:
+  type: vm
+  targets:
+    - name: cible
+      host: oci.lab
+  default: cible
+validation:
+  functional: true
+  persistence_after_reboot: false
+criteria:
+  - id: image-copiee-par-digest
+    label: "The image is copied by digest, and the recorded digest is the one copied"
+    tests:
+      - test_l_image_est_copiee_au_digest_de_la_reference
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurisation/lire-image-oci/
+  - id: blobs-verifies
+    label: "Every blob of the copy is verified against its sha256"
+    tests:
+      - test_chaque_blob_de_la_copie_est_verifie
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurisation/lire-image-oci/
+  - id: bundle-valide
+    label: "The bundle is built from that image"
+    tests:
+      - test_le_bundle_est_fabrique_depuis_cette_image
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurisation/runtime-oci/
+      - https://www.stephane-robert.info/docs/conteneurisation/conteneur-a-la-main/
+  - id: conteneur-nomme
+    label: "The container runs from the bundle under the imposed host name"
+    tests:
+      - test_le_conteneur_tourne_sous_le_nom_impose
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurisation/runtime-oci/
+  - id: memoire-plafonnee
+    label: "The memory cap is applied in the container's cgroup"
+    tests:
+      - test_le_plafond_memoire_est_applique_dans_son_cgroup
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurisation/limiter-un-conteneur/

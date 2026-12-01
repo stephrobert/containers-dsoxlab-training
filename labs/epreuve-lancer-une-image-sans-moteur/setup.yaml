@@ -1,0 +1,63 @@
+---
+# Joué par `dsoxlab run` : pose l'épreuve epreuve-lancer-une-image-sans-moteur
+# sur oci.lab, une Debian 13 SANS Docker (niveau 1, rôle sans-docker).
+#
+# CE QUE CE SETUP POSE.
+# - runc, umoci, skopeo et jq, aux versions des labs du niveau 1 (Debian 13,
+#   relevé du 2026-11-26 : runc 1.1.15, umoci 0.4.7, skopeo 1.18.0).
+# - /srv/epreuve, vide : c'est là que l'apprenant travaille.
+# - /root/.epreuve-sans-moteur.json : le digest du manifeste linux/amd64 que
+#   la référence désigne AU MOMENT DU RUN. Le test s'y compare : un tag amont
+#   peut être republié, et un digest écrit en dur rendrait l'épreuve fausse le
+#   jour où il bouge.
+#
+# CE QU'IL NE POSE PAS. La copie, le reçu des blobs, le bundle et le conteneur :
+# c'est le travail.
+- name: Préparer l'épreuve epreuve-lancer-une-image-sans-moteur
+  hosts: lab_target
+  become: true
+  vars:
+    reference: docker.io/library/busybox:1.37.0
+  tasks:
+    - name: Refuser un hôte où Docker est installé
+      ansible.builtin.shell: "! command -v docker"
+      changed_when: false
+
+    - name: Installer runc, umoci, skopeo et jq aux versions du niveau 1
+      ansible.builtin.apt:
+        name:
+          - runc=1.1.15+ds1-2+deb13u1
+          - umoci=0.4.7+ds-4+b10
+          - skopeo=1.18.0+ds1-1+b5
+          - jq=1.7.1-6+deb13u4
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Défaire un passage précédent
+      ansible.builtin.shell: |
+        set -eu
+        runc list -f json | jq -r '.[]? | select(.bundle | test("^/srv/epreuve")) | .id' |
+          while read -r id; do runc delete -f "$id" || true; done
+        rm -rf /srv/epreuve /root/.epreuve-sans-moteur.json
+        mkdir -p /srv/epreuve
+      changed_when: true
+
+    - name: Relever le digest du manifeste linux/amd64 de la référence
+      ansible.builtin.shell: |
+        set -eu
+        skopeo inspect --raw "docker://{{ reference }}" |
+          jq -c --arg ref "{{ reference }}" '{
+            reference: $ref,
+            manifeste: ([.manifests[] | select(.platform.os == "linux"
+              and .platform.architecture == "amd64"
+              and ((.platform.variant // "") == ""))] | first | .digest)
+          }' > /root/.epreuve-sans-moteur.json
+        jq -e '.manifeste | startswith("sha256:")' /root/.epreuve-sans-moteur.json > /dev/null
+        chmod 0600 /root/.epreuve-sans-moteur.json
+      changed_when: true
+
+    - name: Déposer la mission
+      ansible.builtin.copy:
+        src: "challenge/README{{ '.fr' if lookup('env', 'DSOXLAB_LANG') == 'fr' else '' }}.md"
+        dest: /opt/MISSION.md
+        mode: "0644"
