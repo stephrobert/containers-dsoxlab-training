@@ -9,8 +9,10 @@ Tout se passe dans `/srv/epreuve`, en root (`sudo -i`).
 ## Ce qui est attendu à la fin
 
 1. `image/` est un layout OCI qui porte la variante `linux/amd64` de la
-   référence, **copiée par son digest**, sous le tag `livraison`. Ce digest est
-   consigné dans `digest.txt`, sur une ligne, sous la forme `sha256:...`.
+   référence, **copiée par digest**, sous le tag `livraison`. `digest.txt`
+   consigne, sur une ligne et sous la forme `sha256:...`, le digest que le
+   layout porte sous ce tag : celui du **manifeste `linux/amd64`**, pas celui de
+   l'index.
 2. `blobs.sha256` est un reçu au format de `sha256sum` qui couvre **chaque
    blob** de `image/`, avec des chemins relatifs à `image/`. Depuis `image/`,
    `sha256sum -c ../blobs.sha256` passe.

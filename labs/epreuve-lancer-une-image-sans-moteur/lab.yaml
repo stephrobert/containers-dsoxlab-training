@@ -39,7 +39,7 @@ validation:
   persistence_after_reboot: false
 criteria:
   - id: image-copiee-par-digest
-    label: "The image is copied by digest, and the recorded digest is the one copied"
+    label: "The layout holds the linux/amd64 manifest under its tag, and digest.txt records that digest"
     tests:
       - test_l_image_est_copiee_au_digest_de_la_reference
     lessons:

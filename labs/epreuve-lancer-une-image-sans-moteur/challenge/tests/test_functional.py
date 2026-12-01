@@ -81,9 +81,11 @@ def test_l_image_est_copiee_au_digest_de_la_reference(host):
     )
     note = host.run(f"sudo cat {RACINE}/digest.txt 2>/dev/null").stdout.strip()
     assert note == attendu, message(
-        en=f"digest.txt reads \"{note}\": it must record, on one line, the digest copied.",
+        en=f"digest.txt reads \"{note}\": it must record, on one line, the digest the "
+        f"layout holds under the tag {TAG}, the linux/amd64 manifest, not the index.",
         fr=f"digest.txt contient « {note} » : il doit consigner, sur une ligne, le "
-        "digest copié.",
+        f"digest que le layout porte sous le tag {TAG}, celui du manifeste "
+        "linux/amd64, pas celui de l'index.",
     )
 
 

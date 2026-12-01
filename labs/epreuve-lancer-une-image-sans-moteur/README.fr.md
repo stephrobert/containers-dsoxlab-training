@@ -24,9 +24,13 @@ l'entrée `linux/amd64` dans `/root/.epreuve-sans-moteur.json`. Le contrôle
 compare à cette valeur. Mesuré le 2026-12-01 avec skopeo 1.18.0 : la copie
 vers un layout OCI garde ce digest tel quel, sans option.
 
-Copier le tag au lieu du digest donne le même résultat ce jour-là. La
-différence se voit dans `digest.txt`, que le contrôle exige aussi : c'est la
-trace de ce qui a été livré.
+Le contrôle ne peut pas distinguer une copie par le tag d'une copie par le
+digest : le même jour, les deux produisent le même layout. Il vérifie donc ce
+qui se mesure, le manifeste porté sous le tag et sa trace dans `digest.txt`.
+Copier par le digest de l'index, comme dans la leçon `lire-image-oci`, est
+accepté : avec la plateforme imposée, le layout porte le même manifeste.
+`digest.txt` attend celui du manifeste `linux/amd64`, et l'énoncé le dit, car
+l'apprenant qui reproduit la leçon a sous la main le digest de l'index.
 
 ## Pourquoi le reçu doit couvrir chaque blob
 

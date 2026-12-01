@@ -24,9 +24,13 @@ So `setup.yaml` reads the index at `run` time and records the digest of the
 against that value. Measured on 2026-12-01 with skopeo 1.18.0: copying into
 an OCI layout keeps that digest as is, with no option.
 
-Copying the tag instead of the digest gives the same result on that day. The
-difference shows in `digest.txt`, which the check also requires: it records
-what was delivered.
+The check cannot tell a copy by tag from a copy by digest: on the same day,
+both produce the same layout. So it verifies what can be measured, the
+manifest held under the tag and its record in `digest.txt`. Copying by the
+index digest, as in the `lire-image-oci` lesson, is accepted: with the
+platform forced, the layout holds the same manifest. `digest.txt` expects the
+`linux/amd64` manifest digest, and the statement says so, because a learner
+who follows the lesson has the index digest at hand.
 
 ## Why the receipt must cover every blob
 
