@@ -59,6 +59,12 @@ criteria:
       - test_la_prediction_annonce_le_programme_et_les_arguments_effectifs
     lessons:
       - https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/cli/
+  - id: limites-posees
+    label: "The service runs with the requested memory and CPU limits, and still answers"
+    tests:
+      - test_le_service_tourne_sous_les_limites_demandees
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/cli/
 estimated_time: 30m
 runtime:
   type: vm

@@ -7,7 +7,7 @@ sans détruire ce qui doit être préservé. Elle clôt le premier module et ne
 réexplique rien.
 
 Son `lab_type: challenge` autorise son `exam_passing_score`, fixé à **75**. Les
-cinq contrôles sont de poids égal, et l'un d'eux est critique.
+six contrôles sont de poids égal, et l'un d'eux est critique.
 
 ## Les quatre obstacles posés, dits nulle part dans l'énoncé
 

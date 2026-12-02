@@ -1,4 +1,4 @@
-"""Tests fonctionnels de l'épreuve mettre-un-service-en-marche : cinq contrôles de poids égal.
+"""Tests fonctionnels de l'épreuve mettre-un-service-en-marche : six contrôles de poids égal.
 
 C'EST UNE ÉPREUVE, et cela change ce que les messages doivent dire. Un lab
 guide : son message nomme le geste qui manque. Un challenge évalue : son message
@@ -50,6 +50,10 @@ IMAGE = "lab-mise-en-marche:1.0"
 ATELIER = "/opt/lab-mise-en-marche"
 PREDICTION = f"{ATELIER}/prediction.txt"
 PORT_SERVICE = 80
+# Les limites que l'exigence 6 de la mission demande : `--memory 96m` et
+# `--cpus 0.5`, lues telles que le moteur les retient.
+MEMOIRE_DEMANDEE = 96 * 1024 * 1024
+NANOCPUS_DEMANDES = 500_000_000
 
 # Le programme et l'argument que l'image déclare, et ce que la commande de
 # l'énoncé en fait. C'est la vérité que le contrôle 5 recalcule sur la machine
@@ -485,6 +489,61 @@ def _compte_apprenant(host) -> str:
         en="no usable account was found on this machine.",
         fr="aucun compte exploitable n'a été trouvé sur cette machine.",
     ))
+
+
+def test_le_service_tourne_sous_les_limites_demandees(host) -> None:
+    """La mémoire et le processeur du service, lus dans le moteur, et sa réponse.
+
+    `--cpus 0.5` se lit dans `NanoCpus`. `--cpu-quota 50000 --cpu-period 100000`
+    pose la même limite par un autre chemin : seul l'état compte, donc les deux
+    reçoivent la note. Le service doit ensuite répondre, parce qu'une limite
+    trop basse peut l'en empêcher. La VALEUR de sa réponse n'est pas relue ici :
+    le contrôle 2 la note déjà, et un seul oubli ne doit coûter qu'un contrôle.
+    """
+    lu = host.run(
+        "docker container inspect %s --format %s", SERVICE, "{{json .HostConfig}}"
+    )
+    assert lu.rc == 0, message(
+        en=f"no container named `{SERVICE}` exists.",
+        fr=f"aucun conteneur nommé `{SERVICE}` n'existe.",
+    )
+    reglages = json.loads(lu.stdout)
+    memoire = int(reglages.get("Memory") or 0)
+    nanocpus = int(reglages.get("NanoCpus") or 0)
+    quota = int(reglages.get("CpuQuota") or 0)
+    periode = int(reglages.get("CpuPeriod") or 0)
+    # `--cpu-quota` seul laisse CpuPeriod à 0, et le noyau applique alors sa
+    # période par défaut, 100000 µs : `cpu.max` vaut `50000 100000`, comme avec
+    # `--cpus 0.5` (mesuré sur Docker 29.9.2, Debian 13, le 2026-12-02).
+    if not nanocpus and quota > 0:
+        nanocpus = quota * 1_000_000_000 // (periode or 100_000)
+    assert memoire == MEMOIRE_DEMANDEE, message(
+        en=f"`{SERVICE}` does not have the requested memory limit.\n"
+           f"  what the engine kept: {memoire} bytes"
+           f"{' (no limit)' if not memoire else ''}\n"
+           f"  expected            : {MEMOIRE_DEMANDEE} bytes (96 MiB)",
+        fr=f"`{SERVICE}` n'a pas la limite de mémoire demandée.\n"
+           f"  ce que le moteur a retenu : {memoire} octets"
+           f"{' (aucune limite)' if not memoire else ''}\n"
+           f"  attendu                   : {MEMOIRE_DEMANDEE} octets (96 Mio)",
+    )
+    assert nanocpus == NANOCPUS_DEMANDES, message(
+        en=f"`{SERVICE}` does not have the requested CPU limit.\n"
+           f"  what the engine kept: {nanocpus / 1e9:g} CPU"
+           f"{' (no limit)' if not nanocpus else ''}\n"
+           "  expected            : 0.5 CPU",
+        fr=f"`{SERVICE}` n'a pas la limite de processeur demandée.\n"
+           f"  ce que le moteur a retenu : {nanocpus / 1e9:g} processeur"
+           f"{' (aucune limite)' if not nanocpus else ''}\n"
+           "  attendu                   : 0,5 processeur",
+    )
+    recu = _interroge(host, SERVICE)
+    assert "salle=" in recu, message(
+        en=f"`{SERVICE}` has its limits, but it no longer answers.\n"
+           f"  what came back: {recu.strip() or '(nothing)'}",
+        fr=f"`{SERVICE}` a ses limites, mais il ne répond plus.\n"
+           f"  ce qui revient : {recu.strip() or '(rien)'}",
+    )
 
 
 def _interroge(host, nom: str) -> str:

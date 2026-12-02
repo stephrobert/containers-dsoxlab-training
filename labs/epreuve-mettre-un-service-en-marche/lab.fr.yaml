@@ -12,3 +12,5 @@ criteria:
     label: "Le conteneur témoin de l'incident est conservé, journaux lisibles"
   - id: lancement-predit
     label: "Le programme et les arguments d'un lancement sont annoncés correctement"
+  - id: limites-posees
+    label: "Le service tourne avec la mémoire et le processeur demandés, et répond encore"
