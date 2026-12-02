@@ -2,8 +2,8 @@
 
 La leçon lance, liste, arrête et supprime. Ce cours montre ce qui surprend dans
 les premiers jours : un nom déjà pris, un conteneur qui s'arrête tout de suite,
-ce qu'un arrêt garde, ce qu'une suppression emporte, et une liste qui ne montre
-pas tout.
+ce qu'un arrêt garde, ce qu'une suppression emporte, une liste qui ne montre
+pas tout, et un conteneur qu'on empêche de prendre toute la machine.
 
 Vous travaillez sur des conteneurs `essai-*`. Le challenge porte sur `premier`,
 `vitrine` et `rebut` : n'y touchez pas pendant le cours.
@@ -33,7 +33,7 @@ docker version --format '{{.Server.Version}}'
 ```
 
 Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 25
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
+novembre 2026, et le 2 décembre 2026 pour l'exercice 6. Les adresses et les identifiants seront différents chez vous.
 
 ## 🪪 Exercice 1 : un nom déjà pris
 
@@ -176,6 +176,36 @@ jamais lances : essai-jamais
 `docker ps` ne montre que ce qui tourne. `-a` ajoute les finis et ceux qui
 n'ont jamais démarré. Les filtres évitent de supprimer à l'œil : regardez
 d'abord ce que le filtre rend, puis passez-le à `docker rm`.
+
+## 📏 Exercice 6 : un conteneur qui ne prend pas toute la machine
+
+Lancez un conteneur limité à 64 Mio de mémoire et à un quart de processeur,
+relisez ses limites, changez-en une, puis lancez un programme qui dépasse sa
+mémoire :
+
+```bash
+docker run -d --init --name essai-limites --memory 64m --cpus 0.25 "$IMAGE" sleep 600 > /dev/null
+docker inspect essai-limites --format '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}'
+docker update --memory 128m --memory-swap 128m essai-limites > /dev/null
+docker inspect essai-limites --format '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}'
+docker stop --timeout 1 essai-limites > /dev/null && docker rm essai-limites > /dev/null
+docker run --name essai-oom --memory 32m --memory-swap 32m "$IMAGE" sh -c 'tail /dev/zero'
+docker inspect essai-oom --format '{{.State.OOMKilled}} {{.State.ExitCode}}'
+docker rm essai-oom > /dev/null
+```
+
+```text
+67108864 250000000
+134217728 250000000
+true 137
+```
+
+Le moteur garde la mémoire en octets (64 × 1 048 576) et le processeur en
+milliardièmes : 250 000 000 pour un quart. `docker update` change la mémoire
+sans recréer le conteneur, et la limite de processeur ne bouge pas. Le dernier
+programme lit sans fin et remplit sa mémoire : le noyau le tue. `OOMKilled`
+vaut `true` et le code 137 le confirme. Ce code seul ne suffit pas : un
+`docker kill` le donne aussi.
 
 ## 🧹 Nettoyage
 
