@@ -126,18 +126,18 @@ docker compose -p essai-ci ps --format '{{.Service}} {{.Status}}'
 ```
 
 ```text
- Image essai-meteo:37d31be171a2 Building 
- Image essai-meteo:37d31be171a2 Built 
- Network essai-ci_default Creating 
- Network essai-ci_default Creating 
- Network essai-ci_default Created 
- Network essai-ci_default Created 
- Container essai-ci-capteur-1 Creating 
- Container essai-ci-capteur-1 Created 
- Container essai-ci-capteur-1 Starting 
- Container essai-ci-capteur-1 Started 
- Container essai-ci-verif-run-0ef37e363b2f Creating 
- Container essai-ci-verif-run-0ef37e363b2f Created 
+ Image essai-meteo:37d31be171a2 Building
+ Image essai-meteo:37d31be171a2 Built
+ Network essai-ci_default Creating
+ Network essai-ci_default Creating
+ Network essai-ci_default Created
+ Network essai-ci_default Created
+ Container essai-ci-capteur-1 Creating
+ Container essai-ci-capteur-1 Created
+ Container essai-ci-capteur-1 Starting
+ Container essai-ci-capteur-1 Started
+ Container essai-ci-verif-run-0ef37e363b2f Creating
+ Container essai-ci-verif-run-0ef37e363b2f Created
 wget: can't connect to remote host (172.18.0.2): Connection refused
 
 CODE=1
@@ -158,33 +158,33 @@ docker compose -p essai-ci down --volumes
 ```
 
 ```text
- Container essai-ci-capteur-1 Stopping 
- Container essai-ci-capteur-1 Stopped 
- Container essai-ci-capteur-1 Removing 
- Container essai-ci-capteur-1 Removed 
- Network essai-ci_default Removing 
- Network essai-ci_default Removed 
- Network essai-ci_default Creating 
- Network essai-ci_default Creating 
- Network essai-ci_default Created 
- Network essai-ci_default Created 
- Container essai-ci-capteur-1 Creating 
- Container essai-ci-capteur-1 Created 
- Container essai-ci-capteur-1 Starting 
- Container essai-ci-capteur-1 Started 
- Container essai-ci-capteur-1 Waiting 
- Container essai-ci-capteur-1 Healthy 
- Container essai-ci-verif-run-29c480fb9779 Creating 
- Container essai-ci-verif-run-29c480fb9779 Created 
+ Container essai-ci-capteur-1 Stopping
+ Container essai-ci-capteur-1 Stopped
+ Container essai-ci-capteur-1 Removing
+ Container essai-ci-capteur-1 Removed
+ Network essai-ci_default Removing
+ Network essai-ci_default Removed
+ Network essai-ci_default Creating
+ Network essai-ci_default Creating
+ Network essai-ci_default Created
+ Network essai-ci_default Created
+ Container essai-ci-capteur-1 Creating
+ Container essai-ci-capteur-1 Created
+ Container essai-ci-capteur-1 Starting
+ Container essai-ci-capteur-1 Started
+ Container essai-ci-capteur-1 Waiting
+ Container essai-ci-capteur-1 Healthy
+ Container essai-ci-verif-run-29c480fb9779 Creating
+ Container essai-ci-verif-run-29c480fb9779 Created
 observe : 21C
 attendu : 21C
 CODE=0
- Container essai-ci-capteur-1 Stopping 
- Container essai-ci-capteur-1 Stopped 
- Container essai-ci-capteur-1 Removing 
- Container essai-ci-capteur-1 Removed 
- Network essai-ci_default Removing 
- Network essai-ci_default Removed 
+ Container essai-ci-capteur-1 Stopping
+ Container essai-ci-capteur-1 Stopped
+ Container essai-ci-capteur-1 Removing
+ Container essai-ci-capteur-1 Removed
+ Network essai-ci_default Removing
+ Network essai-ci_default Removed
 ```
 
 This time the test observes `21C` and returns `0`. `--no-deps` avoids
@@ -215,20 +215,20 @@ docker ps -a --filter label=com.docker.compose.project=essai-ci --format '{{.Nam
 ```
 
 ```text
- Image essai-meteo:60f81175e329 Building 
- Image essai-meteo:60f81175e329 Built 
- Network essai-ci_default Creating 
- Network essai-ci_default Creating 
- Network essai-ci_default Created 
- Network essai-ci_default Created 
- Container essai-ci-capteur-1 Creating 
- Container essai-ci-capteur-1 Created 
- Container essai-ci-capteur-1 Starting 
- Container essai-ci-capteur-1 Started 
- Container essai-ci-capteur-1 Waiting 
- Container essai-ci-capteur-1 Healthy 
- Container essai-ci-verif-run-3374d264cff1 Creating 
- Container essai-ci-verif-run-3374d264cff1 Created 
+ Image essai-meteo:60f81175e329 Building
+ Image essai-meteo:60f81175e329 Built
+ Network essai-ci_default Creating
+ Network essai-ci_default Creating
+ Network essai-ci_default Created
+ Network essai-ci_default Created
+ Container essai-ci-capteur-1 Creating
+ Container essai-ci-capteur-1 Created
+ Container essai-ci-capteur-1 Starting
+ Container essai-ci-capteur-1 Started
+ Container essai-ci-capteur-1 Waiting
+ Container essai-ci-capteur-1 Healthy
+ Container essai-ci-verif-run-3374d264cff1 Creating
+ Container essai-ci-verif-run-3374d264cff1 Created
 observe : 21C
 attendu : 25C
 
@@ -261,35 +261,35 @@ docker ps -a --filter label=com.docker.compose.project=essai-ci --format '{{.Nam
 ```
 
 ```text
- Container essai-ci-capteur-1 Stopping 
- Container essai-ci-capteur-1 Stopped 
- Container essai-ci-capteur-1 Removing 
- Container essai-ci-capteur-1 Removed 
- Network essai-ci_default Removing 
- Network essai-ci_default Removed 
- Image essai-meteo:2f55e46785b0 Building 
- Image essai-meteo:2f55e46785b0 Built 
- Network essai-ci_default Creating 
- Network essai-ci_default Creating 
- Network essai-ci_default Created 
- Network essai-ci_default Created 
- Container essai-ci-capteur-1 Creating 
- Container essai-ci-capteur-1 Created 
- Container essai-ci-capteur-1 Starting 
- Container essai-ci-capteur-1 Started 
- Container essai-ci-capteur-1 Waiting 
- Container essai-ci-capteur-1 Healthy 
- Container essai-ci-verif-run-ae5f3e2dcecb Creating 
- Container essai-ci-verif-run-ae5f3e2dcecb Created 
+ Container essai-ci-capteur-1 Stopping
+ Container essai-ci-capteur-1 Stopped
+ Container essai-ci-capteur-1 Removing
+ Container essai-ci-capteur-1 Removed
+ Network essai-ci_default Removing
+ Network essai-ci_default Removed
+ Image essai-meteo:2f55e46785b0 Building
+ Image essai-meteo:2f55e46785b0 Built
+ Network essai-ci_default Creating
+ Network essai-ci_default Creating
+ Network essai-ci_default Created
+ Network essai-ci_default Created
+ Container essai-ci-capteur-1 Creating
+ Container essai-ci-capteur-1 Created
+ Container essai-ci-capteur-1 Starting
+ Container essai-ci-capteur-1 Started
+ Container essai-ci-capteur-1 Waiting
+ Container essai-ci-capteur-1 Healthy
+ Container essai-ci-verif-run-ae5f3e2dcecb Creating
+ Container essai-ci-verif-run-ae5f3e2dcecb Created
 observe : 21C
 attendu : 25C
 
- Container essai-ci-capteur-1 Stopping 
- Container essai-ci-capteur-1 Stopped 
- Container essai-ci-capteur-1 Removing 
- Container essai-ci-capteur-1 Removed 
- Network essai-ci_default Removing 
- Network essai-ci_default Removed 
+ Container essai-ci-capteur-1 Stopping
+ Container essai-ci-capteur-1 Stopped
+ Container essai-ci-capteur-1 Removing
+ Container essai-ci-capteur-1 Removed
+ Network essai-ci_default Removing
+ Network essai-ci_default Removed
 CODE=1
 ```
 

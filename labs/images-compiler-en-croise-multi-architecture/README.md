@@ -251,27 +251,27 @@ sha256:c7c22247e906a0c73b1b6d9c4de2d79117f58f9289f51f6776e6255440cd6b50
 Name:      127.0.0.1:5056/essai/bonjour:1.0
 MediaType: application/vnd.oci.image.index.v1+json
 Digest:    sha256:c7c22247e906a0c73b1b6d9c4de2d79117f58f9289f51f6776e6255440cd6b50
-           
-Manifests: 
+
+Manifests:
   Name:        127.0.0.1:5056/essai/bonjour:1.0@sha256:f068567d5fa881bc37307669883a5ccba25e8f653479816761bd1156dcab7f95
   MediaType:   application/vnd.oci.image.manifest.v1+json
   Platform:    linux/amd64
-               
+
   Name:        127.0.0.1:5056/essai/bonjour:1.0@sha256:7730264650f87f1179e04408064b7dc151e2942a53c0478d36d2be10435f4da0
   MediaType:   application/vnd.oci.image.manifest.v1+json
   Platform:    linux/arm64
-               
+
   Name:        127.0.0.1:5056/essai/bonjour:1.0@sha256:cfbf1f6e5105e0174984c752c13523ccbfcdb3eb9daaef35ec1c3454d07b3d2f
   MediaType:   application/vnd.oci.image.manifest.v1+json
   Platform:    unknown/unknown
-  Annotations: 
+  Annotations:
     vnd.docker.reference.digest: sha256:f068567d5fa881bc37307669883a5ccba25e8f653479816761bd1156dcab7f95
     vnd.docker.reference.type:   attestation-manifest
-               
+
   Name:        127.0.0.1:5056/essai/bonjour:1.0@sha256:399290b13a04deeb093520c82060d2b8987baf076b94282159f2ad693190168e
   MediaType:   application/vnd.oci.image.manifest.v1+json
   Platform:    unknown/unknown
-  Annotations: 
+  Annotations:
     vnd.docker.reference.digest: sha256:7730264650f87f1179e04408064b7dc151e2942a53c0478d36d2be10435f4da0
     vnd.docker.reference.type:   attestation-manifest
 ```
