@@ -24,7 +24,6 @@ same terminal until the cleanup**: the variables only exist in it.
 
 ```bash
 IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-HOTE=$(ip -o -4 route get 1.1.1.1 | awk '{for (i = 1; i <= NF; i++) if ($i == "src") print $(i + 1)}')
 repondeur() { docker run -d "$@" "$IMAGE" sh -c 'exec nc -ll -p 80 -e echo "ici $(hostname)"'; }
 docker version --format '{{.Server.Version}}'
 ```
@@ -118,7 +117,8 @@ essai-client 10.88.1.2/24
 ```
 
 The refusal names the members still attached, which `docker network inspect`
-also shows. This is a protection: read the list before you detach anyone.
+also shows. The order of the lines varies from one run to the next. This is a
+protection: read the list before you detach anyone.
 
 ## 🔇 Exercise 5: resolving is not reaching
 

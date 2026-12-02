@@ -2,15 +2,17 @@
 # Joué par `dsoxlab run` avant d'ouvrir la session : il pose la situation que
 # le scénario décrit.
 #
-# CE QUE CE SETUP FABRIQUE, ET POURQUOI. Deux isolations à obtenir, qu'on
-# confond tout le temps parce qu'on les appelle toutes les deux « isoler » :
-#   - `--network none` : AUCUN réseau. Le conteneur n'a pas d'interface hors
-#     loopback, il ne parle à personne et personne ne lui parle.
-#   - un réseau `--internal` : les membres se parlent ENTRE EUX, par leur nom,
-#     et ne sortent pas.
-# La première convient à un traitement qui n'a besoin de rien. La seconde à une
-# base de données que seule son application doit joindre. Les prendre l'une
-# pour l'autre donne soit un service inutilisable, soit un service exposé.
+# CE QUE CE SETUP FABRIQUE, ET POURQUOI. Trois postures réseau à obtenir sur
+# des conteneurs qui TOURNENT et qu'on n'a pas le droit de recréer :
+#   - `trieur` : plus aucun réseau. Hors loopback, plus d'interface.
+#   - `stock` et `calcul` : confinés sur un réseau interne, ils se parlent par
+#     leur nom et ne sortent pas.
+#   - `guichet` : il joint `stock` par son nom ET il sort encore. C'est le
+#     double rattachement que la leçon montre comme un piège, employé ici
+#     exprès.
+# La leçon recrée ses conteneurs avec la bonne option. Ici, recréer est
+# interdit : les identifiants sont relevés au setup, et les gestes à
+# transposer sont `docker network connect` et `docker network disconnect`.
 #
 # LE TÉMOIN `dehors` TIENT LE RÔLE DE « HORS DU RÉSEAU ». Il est publié sur
 # l'adresse routable de la machine, et c'est lui qu'on essaie de joindre pour
@@ -19,10 +21,10 @@
 # sortant échouerait sur une machine isolée, et son message parlerait
 # d'isolation réussie alors qu'il n'y a pas de réseau du tout.
 #
-# MESURÉ SUR docker.lab LE 2026-10-30. Réseau par défaut : 1 interface hors
-# loopback, joint `dehors`. `--network none` : 0 interface, ne joint rien.
-# Réseau interne : `.Internal` vaut `true`, les membres se joignent par leur
-# nom, ne joignent pas `dehors`, et n'ont AUCUNE route par défaut.
+# MESURÉ SUR docker.lab (Docker 29.9.2) LE 2026-12-02. `docker network
+# disconnect bridge` sur un conteneur du réseau par défaut ne lui laisse que
+# `lo`. Un conteneur relié à `bridge` et à un réseau interne joint le témoin
+# ET les membres du réseau interne par leur nom.
 #
 # L'ADRESSE ROUTABLE N'EST PAS ÉCRITE EN DUR : elle est déduite de la route par
 # défaut, et déposée dans l'énoncé.
@@ -34,9 +36,17 @@
       alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
     tag_local: lab-isolation:1.0
     atelier: /opt/lab-isolation
-    reseau_demande: confine
-    sous_reseau_demande: 172.29.9.0/24
+    reseau_demande: quarantaine
+    sous_reseau_demande: 172.29.19.0/24
     port_dehors: 18090
+    # Le relevé des identifiants : privé, lu par les contrôles (qui tournent
+    # en root), jamais par l'apprenant.
+    releve: /var/lib/dsoxlab/reseau-interne/identifiants
+    conteneurs_a_isoler:
+      - trieur
+      - stock
+      - calcul
+      - guichet
   tasks:
     - name: Noter si le socle public etait deja present
       # UN LAB NE REND QUE CE QU'IL A POSE. Le socle public est partage entre
@@ -94,14 +104,16 @@
 
     - name: Repartir d'une table rase, un passage précédent a pu laisser ses conteneurs
       ansible.builtin.shell:
-        cmd: docker rm -f dehors coffre atelier-a atelier-b 2>/dev/null || true
+        cmd: >-
+          docker rm -f dehors trieur stock calcul guichet
+          coffre atelier-a atelier-b 2>/dev/null || true
       changed_when: false
 
     # LE RÉSEAU DEMANDÉ EST RETIRÉ : s'il survivait à un passage précédent, deux
     # contrôles sur quatre seraient vrais avant tout travail.
     - name: Retirer le réseau que l'apprenant doit créer lui-même
       ansible.builtin.shell:
-        cmd: docker network rm {{ reseau_demande }} 2>/dev/null || true
+        cmd: docker network rm {{ reseau_demande }} confine 2>/dev/null || true
       changed_when: false
 
     - name: Déposer le répertoire de construction
@@ -110,10 +122,9 @@
         state: directory
         mode: "0755"
 
-    # L'écouteur est porté par l'image, parce que ce lab fait RECRÉER les
-    # conteneurs : le réseau d'un conteneur ne se choisit qu'à sa création.
-    # L'apprenant ne doit pas avoir à réécrire une commande qu'il n'a jamais
-    # vue.
+    # L'écouteur est porté par l'image : chaque conteneur répond un jeton
+    # tiré à son démarrage. Un conteneur recréé change donc d'identifiant ET
+    # de jeton.
     - name: Écrire l'écouteur que l'image portera
       ansible.builtin.copy:
         dest: "{{ atelier }}/ecouteur.sh"
@@ -133,7 +144,7 @@
           COPY ecouteur.sh /usr/local/bin/ecouteur.sh
           CMD ["sh", "/usr/local/bin/ecouteur.sh"]
 
-    - name: Construire l'image de service, pour que l'apprenant puisse recréer
+    - name: Construire l'image de service
       ansible.builtin.command:
         cmd: docker build -q -t {{ tag_local }} {{ atelier }}
       changed_when: true
@@ -145,21 +156,28 @@
           -p {{ routable.stdout | trim }}:{{ port_dehors }}:80 {{ tag_local }}
       changed_when: true
 
-    # LES TROIS CONTENEURS À ISOLER, tous sur le réseau par défaut : ils
-    # sortent donc tous, ce qui rend les quatre contrôles faux au départ.
-    - name: Lancer `coffre`, qui ne devrait avoir aucun réseau
+    # LES QUATRE CONTENEURS À ISOLER, tous sur le réseau par défaut : ils
+    # sortent tous et aucun ne résout le nom d'un autre, ce qui rend les cinq
+    # contrôles faux au départ.
+    - name: Lancer les conteneurs à isoler, sur le réseau par défaut
       ansible.builtin.command:
-        cmd: docker run -d --name coffre {{ tag_local }}
+        cmd: docker run -d --name {{ item }} {{ tag_local }}
+      loop: "{{ conteneurs_a_isoler }}"
       changed_when: true
 
-    - name: Lancer `atelier-a`, qui écoute et devra être confiné
-      ansible.builtin.command:
-        cmd: docker run -d --name atelier-a {{ tag_local }}
-      changed_when: true
-
-    - name: Lancer `atelier-b`, qui devra joindre `atelier-a` sans sortir
-      ansible.builtin.command:
-        cmd: docker run -d --name atelier-b {{ tag_local }}
+    # RECRÉER EST INTERDIT, et c'est ce relevé qui le rend vérifiable. Sans
+    # lui, le contrôle ne verrait pas la différence entre un conteneur isolé à
+    # chaud et un conteneur détruit puis relancé avec `--network none`, qui
+    # est la démarche de la leçon.
+    - name: Relever l'identifiant de chaque conteneur à isoler
+      ansible.builtin.shell:
+        cmd: >-
+          set -eu;
+          install -d -m 0700 "$(dirname {{ releve }})";
+          for c in {{ conteneurs_a_isoler | join(' ') }}; do
+          printf '%s %s\n' "$c" "$(docker container inspect "$c" --format '{{ '{{' }}.Id{{ '}}' }}')";
+          done > {{ releve }};
+          chmod 0600 {{ releve }}
       changed_when: true
 
     - name: Attendre que le témoin réponde sur l'adresse routable
@@ -178,45 +196,45 @@
         dest: /opt/MISSION.md
         mode: "0644"
         content: |
-          # Mission : deux isolations, qui ne se ressemblent pas
+          # Mission : isoler sans recréer
 
-          Quatre conteneurs tournent, tous batis sur `{{ tag_local }}`, qui
-          ECOUTE sur son port 80 et repond un jeton. Tous sont sur le reseau
-          par defaut, donc tous sortent.
+          Cinq conteneurs tournent, tous bâtis sur `{{ tag_local }}`, qui
+          ÉCOUTE sur son port 80 et répond un jeton. Tous sont sur le réseau
+          par défaut, donc tous sortent.
 
-            dehors      LE TEMOIN. Publie sur
-                        {{ routable.stdout | trim }}:{{ port_dehors }}, il
-                        tient le role de tout ce qui est HORS du reseau des
-                        conteneurs. N Y TOUCHEZ PAS.
-            coffre      ne doit avoir AUCUN reseau : pas d interface, pas de
-                        voisin, rien.
-            atelier-a   doit etre CONFINE avec atelier-b
-            atelier-b   doit joindre atelier-a PAR SON NOM, et ne pas sortir
+            dehors    LE TÉMOIN. Publié sur
+                      {{ routable.stdout | trim }}:{{ port_dehors }}, il tient
+                      le rôle de tout ce qui est HORS du réseau des
+                      conteneurs. N'Y TOUCHEZ PAS.
+            trieur    ne doit plus avoir AUCUN réseau.
+            stock     doit être CONFINÉ avec calcul.
+            calcul    doit joindre stock PAR SON NOM, sans sortir.
+            guichet   doit joindre stock PAR SON NOM, et sortir ENCORE.
 
-          Quatre choses sont attendues :
+          AUCUN de ces conteneurs ne doit être recréé : leurs identifiants
+          sont relevés, et les contrôles les comparent. Tout se fait sur les
+          conteneurs qui tournent.
 
-            1. `coffre` n a aucune interface reseau hors loopback.
-            2. `coffre` ne joint pas `dehors`.
-            3. un reseau nomme `{{ reseau_demande }}` existe, declare INTERNE,
-               avec le sous-reseau {{ sous_reseau_demande }}.
-            4. `atelier-a` et `atelier-b` y sont, ils se joignent PAR LEUR NOM,
+          Cinq choses sont attendues :
+
+            1. `trieur` n'a plus aucune interface réseau hors loopback.
+            2. `trieur` ne joint pas `dehors`.
+            3. un réseau nommé `{{ reseau_demande }}` existe, déclaré INTERNE,
+               avec le sous-réseau {{ sous_reseau_demande }}.
+            4. `stock` et `calcul` y sont, `calcul` joint `stock` PAR SON NOM,
                et aucun des deux ne joint `dehors`.
+            5. `guichet` joint `stock` PAR SON NOM, et joint encore `dehors`.
 
-          Gardez les noms : les controles les cherchent nommement.
-
-          Deux choses a savoir. Le reseau d un conteneur ne se choisit qu a sa
-          CREATION pour `--network` : il faut detruire et recreer. Et un
-          conteneur peut etre sur DEUX reseaux a la fois : etre sur le reseau
-          confine ne suffit pas, il faut aussi avoir quitte l autre.
+          Gardez les noms : les contrôles les cherchent nommément.
 
     # SANS CETTE VÉRIFICATION, un passage mal nettoyé rendrait le lab déjà
     # résolu avant d'être posé. Elle porte sur les faits dont dépend l'énoncé :
-    # le réseau demandé n'existe pas, et `coffre` sort bien, sans quoi les deux
-    # premiers contrôles seraient vrais avant tout travail.
+    # le réseau demandé n'existe pas, et `trieur` comme `calcul` sortent bien,
+    # sans quoi des contrôles seraient vrais avant tout travail.
     - name: Vérifier que la situation est bien celle que le scénario décrit
       ansible.builtin.shell:
         cmd: >
           ! docker network inspect {{ reseau_demande }} >/dev/null 2>&1
-          && docker exec coffre nc -w 3 {{ routable.stdout | trim }} {{ port_dehors }} | grep -q 'jeton='
-          && docker exec atelier-b nc -w 3 {{ routable.stdout | trim }} {{ port_dehors }} | grep -q 'jeton='
+          && docker exec trieur nc -w 3 {{ routable.stdout | trim }} {{ port_dehors }} | grep -q 'jeton='
+          && docker exec calcul nc -w 3 {{ routable.stdout | trim }} {{ port_dehors }} | grep -q 'jeton='
       changed_when: false

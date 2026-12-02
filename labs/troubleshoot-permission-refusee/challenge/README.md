@@ -73,9 +73,8 @@ perm-c   must RUN, and have produced its trace
 Three different gestures, and that is the whole lab:
 
 - a **mount** cannot be changed on an existing container;
-- a directory's **rights** are aligned on the container's group, as the lab on
-  permissions has shown. Going root would fix the symptom, and the check
-  expressly refuses it;
+- a directory's **rights** are aligned on the container's group. Going root
+  would fix the symptom, and the check expressly refuses it;
 - a **file mode** is corrected on the host, since the mount does not change it,
   and the container is relaunched afterwards. In that order: the reverse would
   relaunch a container failing for the very same reason.

@@ -2,44 +2,43 @@
 # Joué par `dsoxlab run` avant d'ouvrir la session : il pose la situation que
 # le scénario décrit.
 #
-# CE QUE CE SETUP FABRIQUE, ET POURQUOI. Les deux mauvaises réponses au même
-# problème, celles qu'on trouve vraiment en production :
-#   - faire tourner le conteneur en ROOT, parce que « sinon il ne peut pas
-#     écrire » ;
-#   - et, quand ça ne suffit pas, ouvrir le volume à tout le monde.
-# Le lab fait remplacer les deux par la bonne : aligner le GROUPE.
+# CE QUE CE SETUP FABRIQUE, ET POURQUOI. Un répertoire de l'hôte, monté en
+# BIND MOUNT dans trois conteneurs qui tournent déjà, et qu'il est interdit de
+# recréer. Le cours et la leçon corrigent un VOLUME NOMMÉ depuis un conteneur
+# jetable, puis recréent les conteneurs avec `--user`. Ici, aucun de ces deux
+# gestes ne sert : la correction se fait sur l'hôte, à chaud, et c'est ce que
+# le challenge fait transposer (leçon, section « Où poser la correction »).
 #
-# POURQUOI LE GROUPE ET PAS LE PROPRIÉTAIRE. Deux conteneurs doivent écrire
-# dans le même volume, sous deux UID différents. Aucun propriétaire ne peut
-# convenir aux deux ; un groupe partagé, oui. C'est la situation réelle dès
-# qu'une application et son outil de sauvegarde partagent des données, et c'est
-# pour cela que le lab porte DEUX conteneurs.
+# LES TROIS IDENTITÉS, et ce que chacune oblige à faire :
+#   - `collecte` tourne en 2101:4200. Le groupe commun est son groupe PRIMAIRE :
+#     un répertoire au groupe 4200 en écriture lui suffit.
+#   - `controle` tourne en 2202:2202 avec `--group-add 4200`. Le groupe commun
+#     n'est qu'un groupe SUPPLÉMENTAIRE : il écrit grâce à lui, mais ses
+#     fichiers sortent en 2202:2202 tant que le répertoire n'a pas le bit
+#     setgid. C'est le cas où la leçon dit que le setgid devient décisif.
+#   - `visiteur` tourne en 2303:2303, hors du groupe. C'est le témoin des
+#     « autres » : il ne doit écrire nulle part, ce qui refuse un `777`.
 #
-# MESURÉ SUR docker.lab LE 2026-10-30, et ces chiffres sont le lab :
-#   - un volume fraîchement créé appartient à `0:0` et vaut `755` ;
-#   - un conteneur non-root n'y écrit pas ;
-#   - après `chown root:2000` et `chmod 2775`, les deux UID écrivent, et les
-#     fichiers créés portent le groupe `2000` grâce au bit setgid ;
-#   - `2775` ne donne PAS l'écriture aux autres, là où `777` la donnerait.
+# LE REGISTRE EXISTE DÉJÀ, en root:root 0644. Le rendre modifiable en place par
+# les deux écrivains demande de corriger le MODE DU FICHIER, pas seulement celui
+# du répertoire (leçon, section « Le piège suivant »). Sa première ligne porte
+# un jeton tiré au sort, relevé en privé : un registre supprimé puis recréé
+# perd ce jeton, et le contrôle le refuse.
 #
-# LE BIT SETGID EST LA VRAIE TECHNIQUE, et c'est ce qui distingue une solution
-# qui tient d'une solution qui marche une fois : sans lui, chaque fichier créé
-# porterait le groupe primaire de son auteur, et le voisin ne pourrait pas le
-# modifier. L'énoncé ne le nomme pas : il demande que les deux écrivent, ce qui
-# y conduit.
+# MESURÉ SUR docker.lab (Docker 29.9.2) LE 2026-12-02, à remesurer à chaque
+# réattestation : répertoire de l'hôte en 0:0 755, personne n'écrit ; après
+# `chgrp 4200` et `chmod 2775`, `controle` crée en 2202:4200 ; avec `775` sans
+# setgid, en 2202:2202.
 - name: Préparer le lab donnees-permissions-uid-gid
   hosts: lab_target
   become: true
   vars:
     image_epinglee: >-
       alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-    tag_local: lab-permissions:1.0
-    atelier: /opt/lab-permissions
-    volume_rapports: rapports-partages
-    chemin_rapports: /rapports
-    gid_equipe: 2000
-    uid_redacteur: 1000
-    uid_verificateur: 1001
+    depot_hote: /srv/echanges
+    chemin_conteneur: /echanges
+    gid_commun: 4200
+    releve_dir: /var/lib/dsoxlab/donnees-permissions-uid-gid
   tasks:
     - name: Noter si le socle public etait deja present
       # UN LAB NE REND QUE CE QU'IL A POSE. Le socle public est partage entre
@@ -86,125 +85,130 @@
       register: tirage
       changed_when: "'Downloaded newer image' in tirage.stdout"
 
-    - name: Repartir d'une table rase, un passage précédent a pu laisser ses conteneurs
+    # Les anciens noms (`rapport`, `verificateur`, volume `rapports-partages`)
+    # sont ceux de la version précédente du lab : un passage antérieur a pu les
+    # laisser.
+    - name: Repartir d'une table rase, conteneurs d'abord
       ansible.builtin.shell:
-        cmd: docker rm -f rapport verificateur 2>/dev/null || true
+        cmd: >
+          docker rm -f collecte controle visiteur rapport verificateur
+          2>/dev/null || true;
+          docker volume rm rapports-partages 2>/dev/null || true
       changed_when: false
 
-    # LE VOLUME EST RECRÉÉ À CHAQUE PASSAGE : s'il survivait avec ses
-    # permissions corrigées, trois contrôles sur quatre seraient vrais avant
-    # tout travail.
-    - name: Retirer le volume du passage précédent, APRÈS ses conteneurs
+    # LE RÉPERTOIRE EST RECRÉÉ À CHAQUE PASSAGE : s'il survivait avec ses
+    # droits corrigés, le lab serait résolu avant d'être posé.
+    - name: Recréer le répertoire partagé de l'hôte, à root et en 755
       ansible.builtin.shell:
-        cmd: docker volume rm {{ volume_rapports }} 2>/dev/null || true
+        cmd: |
+          set -eu
+          rm -rf {{ depot_hote }}
+          install -d -o 0 -g 0 -m 0755 {{ depot_hote }}
+      changed_when: true
+
+    - name: Tirer le jeton du registre
+      ansible.builtin.command:
+        cmd: od -An -N6 -tx1 /dev/urandom
+      register: tirage_jeton
       changed_when: false
 
-    - name: Déposer le répertoire de construction
-      ansible.builtin.file:
-        path: "{{ atelier }}"
-        state: directory
-        mode: "0755"
-
-    # L'IMAGE PORTE LES DEUX COMPTES, et c'est indispensable : un `--user` qui
-    # désigne un UID inconnu de l'image fonctionne, mais le shell n'a alors ni
-    # nom ni répertoire personnel, et les messages d'erreur deviennent
-    # incompréhensibles. Les deux comptes partagent le groupe `equipe`.
-    - name: Écrire l'image qui porte les deux comptes et leur groupe commun
+    - name: Poser le registre, à root et en 0644
       ansible.builtin.copy:
-        dest: "{{ atelier }}/Dockerfile"
+        dest: "{{ depot_hote }}/registre.log"
+        owner: root
+        group: root
         mode: "0644"
         content: |
-          FROM {{ image_epinglee }}
-          RUN addgroup -g {{ gid_equipe }} equipe \
-           && adduser -D -u {{ uid_redacteur }} -G equipe redacteur \
-           && adduser -D -u {{ uid_verificateur }} -G equipe verificateur
-          CMD ["sh", "-c", "sleep infinity"]
+          ouverture {{ tirage_jeton.stdout | replace(' ', '') }}
 
-    - name: Construire l'image, pour que l'apprenant puisse recréer
-      ansible.builtin.command:
-        cmd: docker build -q -t {{ tag_local }} {{ atelier }}
-      changed_when: true
-
-    - name: Créer le volume que les deux conteneurs doivent partager
-      ansible.builtin.command:
-        cmd: docker volume create {{ volume_rapports }}
-      changed_when: true
-
-    # FAUTE 1 : le producteur tourne en root, « parce que sinon il ne peut pas
-    # écrire ». Tout marche, et chaque fichier qu'il crée appartient à root.
-    - name: Lancer `rapport` en root, la mauvaise réponse la plus répandue
+    - name: Lancer `collecte`, groupe commun en groupe primaire
       ansible.builtin.command:
         cmd: >
-          docker run -d --name rapport
-          -v {{ volume_rapports }}:{{ chemin_rapports }} {{ tag_local }}
+          docker run -d --name collecte --user 2101:{{ gid_commun }}
+          -v {{ depot_hote }}:{{ chemin_conteneur }}
+          {{ image_epinglee }} sleep infinity
       changed_when: true
 
-    # LE SECOND CONTENEUR, lui, respecte la règle : il tourne en non-root. Et
-    # c'est précisément pour cela qu'il n'écrit rien, ce qui est le symptôme
-    # que le scénario raconte.
-    - name: Lancer `verificateur` en non-root, qui ne peut donc rien écrire
+    - name: Lancer `controle`, groupe commun en groupe supplémentaire
       ansible.builtin.command:
         cmd: >
-          docker run -d --name verificateur
-          --user {{ uid_verificateur }}:{{ gid_equipe }}
-          -v {{ volume_rapports }}:{{ chemin_rapports }} {{ tag_local }}
+          docker run -d --name controle --user 2202:2202
+          --group-add {{ gid_commun }}
+          -v {{ depot_hote }}:{{ chemin_conteneur }}
+          {{ image_epinglee }} sleep infinity
       changed_when: true
 
-    - name: Attendre que les deux conteneurs répondent
+    - name: Lancer `visiteur`, hors du groupe commun
+      ansible.builtin.command:
+        cmd: >
+          docker run -d --name visiteur --user 2303:2303
+          -v {{ depot_hote }}:{{ chemin_conteneur }}
+          {{ image_epinglee }} sleep infinity
+      changed_when: true
+
+    - name: Attendre que les trois conteneurs répondent
       ansible.builtin.shell:
-        cmd: docker exec rapport id -u && docker exec verificateur id -u
+        cmd: docker exec collecte true && docker exec controle true && docker exec visiteur true
       register: attente
       until: attente.rc == 0
       retries: 10
       delay: 2
       changed_when: false
 
+    # LE RELEVÉ EST PRIVÉ (0600, root) : les contrôles le lisent par sudo,
+    # l'apprenant non. Les identifiants interdisent de recréer un conteneur,
+    # le jeton interdit de recréer le registre.
+    - name: Relever les identifiants et le jeton
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          install -d -m 0700 {{ releve_dir }}
+          {
+            echo "jeton={{ tirage_jeton.stdout | replace(' ', '') }}"
+            for c in collecte controle visiteur; do
+              echo "id_$c=$(docker container inspect "$c" --format '{{ '{{' }}.Id{{ '}}' }}')"
+            done
+          } > {{ releve_dir }}/releve
+          chmod 0600 {{ releve_dir }}/releve
+      changed_when: true
+
     - name: Déposer l'énoncé sur la machine, comme le fait le reste du catalogue
       ansible.builtin.copy:
         dest: /opt/MISSION.md
         mode: "0644"
         content: |
-          # Mission : deux conteneurs, un volume, et des droits qui tiennent
+          # Mission : un dépôt partagé sur l'hôte, sans recréer personne
 
-          Deux conteneurs partagent le volume `{{ volume_rapports }}`, monte
-          sur {{ chemin_rapports }}. Ils sont batis sur `{{ tag_local }}`, qui
-          porte deux comptes dans le MEME groupe :
+          Le répertoire {{ depot_hote }} de l'hôte est monté sur
+          {{ chemin_conteneur }} dans trois conteneurs qui tournent déjà :
 
-            redacteur       uid {{ uid_redacteur }}, groupe equipe (gid {{ gid_equipe }})
-            verificateur    uid {{ uid_verificateur }}, groupe equipe (gid {{ gid_equipe }})
+            collecte   uid 2101, groupe primaire {{ gid_commun }}
+            controle   uid 2202, groupe primaire 2202, groupe supplémentaire {{ gid_commun }}
+            visiteur   uid 2303, groupe primaire 2303, hors du groupe {{ gid_commun }}
 
-          L etat actuel est le resultat de deux mauvaises reponses :
-
-            rapport        tourne en ROOT, parce que sinon il n ecrivait pas
-            verificateur   tourne en non-root, et il n ecrit rien
+          Le répertoire appartient à root, en 755 : personne n'y écrit. Le
+          registre {{ depot_hote }}/registre.log existe déjà, à root, en 0644.
 
           Quatre choses sont attendues :
 
-            1. `rapport` ne tourne PLUS en root.
-            2. un fichier que `rapport` ecrit dans {{ chemin_rapports }} lui
-               appartient, et porte le groupe partage.
-            3. le repertoire {{ chemin_rapports }} appartient au groupe partage
-               et lui donne l ECRITURE.
-            4. `verificateur`, dont l uid est DIFFERENT, ecrit aussi dans
-               {{ chemin_rapports }} -- et le repertoire n est PAS ouvert en
-               ecriture a tout le monde.
+            1. `collecte` crée des fichiers dans {{ chemin_conteneur }}.
+            2. `controle` y crée des fichiers, et ils portent le groupe {{ gid_commun }}.
+            3. `collecte` et `controle` ajoutent des lignes au registre existant,
+               sans qu'il soit supprimé ni recréé.
+            4. Le répertoire appartient au groupe {{ gid_commun }}, qui y écrit, et
+               `visiteur` n'écrit ni dans le répertoire ni dans le registre.
 
-          Gardez les noms des conteneurs : les controles les cherchent
-          nommement.
-
-          Deux choses a savoir. L utilisateur d un conteneur se fixe a sa
-          CREATION : il faut le recreer. Et on ne peut pas ecrire dans un
-          volume sans un conteneur qui le monte : pour changer ses droits,
-          lancez-en un jetable qui le monte, avec les privileges qu il faut.
+          Aucun conteneur ne doit être supprimé ni recréé : leurs identifiants
+          sont relevés.
 
     # SANS CETTE VÉRIFICATION, un passage mal nettoyé rendrait le lab déjà
-    # résolu avant d'être posé. Elle porte sur les trois faits dont dépend
-    # l'énoncé : `rapport` est en root, le volume appartient à root, et
-    # `verificateur` ne peut rien y écrire.
+    # résolu avant d'être posé : aucun des deux écrivains ne doit pouvoir
+    # écrire, ni dans le répertoire, ni dans le registre.
     - name: Vérifier que la situation est bien celle que le scénario décrit
       ansible.builtin.shell:
         cmd: >
-          test "$(docker exec rapport id -u)" -eq 0
-          && test "$(docker exec rapport stat -c '%g' {{ chemin_rapports }})" -eq 0
-          && ! docker exec verificateur sh -c 'touch {{ chemin_rapports }}/.essai-setup' 2>/dev/null
+          test "$(stat -c '%u:%g %a' {{ depot_hote }})" = "0:0 755"
+          && ! docker exec collecte sh -c 'echo x > {{ chemin_conteneur }}/.essai-setup' 2>/dev/null
+          && ! docker exec controle sh -c 'echo x > {{ chemin_conteneur }}/.essai-setup' 2>/dev/null
+          && ! docker exec controle sh -c 'echo x >> {{ chemin_conteneur }}/registre.log' 2>/dev/null
       changed_when: false

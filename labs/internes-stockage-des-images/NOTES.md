@@ -9,6 +9,14 @@ Les deux labs précédents montraient ce qu'un conteneur voit et ce qu'il peut
 consommer. Celui-ci clôt le triptyque des internes : où ses fichiers
 atterrissent.
 
+Le cours fait trouver la couche d'écriture d'un conteneur et y voir arriver
+ses fichiers. Jusqu'au 2026-12-02 (commande du site, lot 5), le challenge
+reprenait ces gestes sur un seul conteneur. Il pose désormais un incident :
+trois conteneurs tournent, l'un d'eux, tiré au sort, remplit le disque, un
+autre porte un **leurre** (un fichier creux de 1 Go). L'apprenant doit peser
+les couches, nommer le coupable, le fichier et son poids, puis rendre la place
+sans recréer aucun conteneur.
+
 ## Mesuré avant d'être écrit
 
 Sur `docker.lab`, le 2026-10-30 :
@@ -37,14 +45,17 @@ l'image. Un contrôle fondé dessus aurait échoué quoi que fasse l'apprenant.
 Les contrôles portent donc sur des fichiers créés **à la racine**, qui n'ont pas
 ce statut particulier.
 
-## Pourquoi la quatrième mesure est une pesée
+## Pourquoi le challenge se joue sur une pesée
 
 Parce que c'est la conséquence qui compte en exploitation. La couche d'écriture
 n'est pas gratuite, et elle explique le lab `troubleshoot-disque-plein` de cette
 même section, où une machine se remplit sans qu'aucun volume soit en cause.
 
-La taille est mesurée **sur l'hôte**, dans la couche, et non dans le conteneur :
-c'est le disque de la machine qui se remplit, pas un espace à part.
+Le poids se lit dans `SizeRw` (`docker container inspect --size`), qui compte
+les blocs réellement occupés. Mesuré le 2026-12-02 (Docker 29.9.2, magasin
+containerd) : un fichier creux de 1 Go créé par `truncate` laisse `SizeRw` à
+4096 octets, 20 Mio écrits par `dd` donnent 20975616. C'est ce qui rend le
+leurre efficace : `ls -l` le montre comme le plus gros fichier.
 
 ## Un détail qui a changé la solution de référence
 
@@ -82,20 +93,41 @@ pilote n'exposait pas de couche.
 
 ## L'état de départ est cassé, et c'est la règle du dépôt
 
-Le conteneur est **vierge** : aucune écriture dedans, donc sa couche est vide.
-Une tâche du setup le vérifie, ce qui garantit que les deux écritures de
-l'apprenant s'y voient.
+Les trois conteneurs démarrent vierges, puis le setup tire au sort le coupable,
+le leurre et le conteneur calme, le chemin du fichier et sa taille (14 à
+30 Mio). Le relevé privé (`/var/lib/dsoxlab/internes-stockage-des-images/releve`,
+root, 0600) garde le coupable, le fichier, la taille et les trois identifiants.
+Le formulaire `/opt/lab-stockage/reponses.txt` porte ses trois clés vides : les
+quatre contrôles sont faux avant le travail.
+
+## Les fausses solutions et le contrôle qui les refuse
+
+Jouées sur `docker.lab` le 2026-12-02, chacune sur un tirage neuf, le reste de
+la réponse étant juste :
+
+| Fausse solution | Contrôle rouge | Note |
+| --- | --- | --- |
+| le conteneur au leurre désigné comme coupable | 1 | 75 |
+| le chemin du leurre donné comme fichier | 2 | 75 |
+| la taille apparente du leurre (1024) | 3 | 75 |
+| la taille à deux unités près | 3 | 75 |
+| la taille relevée après avoir vidé (0) | 3 | 75 |
+| réponses justes, place non rendue | 4 | 75 |
+| coupable supprimé puis relancé sous le même nom | 4, par l'identifiant relevé | 75 |
+
+Ces triches sont à jouer à chaque réattestation, en plus du cycle 0, 100, 0.
 
 ## Ce que le cleanup doit retirer, et ce qu'il n'a pas à retirer
 
-Retirer le conteneur suffit, et **c'est la démonstration du lab** : sa couche
-d'écriture part avec lui, et les mégaoctets avec elle.
+Retirer les conteneurs suffit, et **c'est la démonstration du lab** : une couche
+d'écriture part avec son conteneur, et les mégaoctets avec elle.
 
 Les couches de l'**image**, en revanche, survivent à l'image jusqu'au `prune` :
-c'est pour cela qu'il figure dans le cleanup, et ce n'est pas décoratif.
+c'est pour cela qu'il figure dans le cleanup, et ce n'est pas décoratif. Le
+socle part en dernier, et une tâche finale échoue si un conteneur du lab reste.
 
 ## Ce que le lab n'exige pas
 
-Un chemin. Les deux valeurs se lisent par l'inspection comme dans la sortie
-générale du moteur, et les deux écritures se font depuis le conteneur par
-n'importe quel moyen. Seul l'état compte.
+Une méthode. Le poids se lit par `docker container inspect --size`,
+`docker ps --size` ou `du` sur la couche, et la place se rend depuis le
+conteneur par n'importe quel moyen. Seul l'état compte.

@@ -5,8 +5,8 @@ course adds five moves: a number that changes name, a missing account, a
 missing group, removing someone else's file, and the owner of a copied file.
 
 You work in `~/essai-droits`, on the `essai-commun` volume and `essai-*`
-containers. The challenge uses `rapport`, `verificateur` and
-`rapports-partages`: do not touch them during the course.
+containers. The challenge uses `collecte`, `controle`, `visiteur` and
+`/srv/echanges`: do not touch them during the course.
 
 Related page: [Docker volume permissions: three common causes of an access denied](https://www.stephane-robert.info/en/docs/docker/volume-permissions/).
 
@@ -141,7 +141,10 @@ sh: can't create /tmp/sans: Permission denied
 
 Without the option, the file keeps the host's numbers: the application can read
 it, not change it. With `-a`, it is given to the container's user, 4343, and to
-its main group, 0. Always check the owner after a copy.
+its main group, 0. The `docker container cp` documentation describes the
+opposite: root without the option, the source's numbers with `-a`. On Docker
+29.9.2, the measurement above is what holds. Always check the owner after a
+copy.
 
 ## 🧹 Cleanup
 
@@ -178,8 +181,8 @@ dsoxlab check donnees-permissions-uid-gid
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: two different identities write to a volume
-that is not open to everyone.
+Your turn, on your own this time: fix a host directory shared by running
+containers, without recreating them.
 
 ```bash
 dsoxlab run donnees-permissions-uid-gid

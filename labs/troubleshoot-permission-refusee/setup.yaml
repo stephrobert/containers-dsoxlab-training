@@ -189,44 +189,43 @@
         dest: /opt/MISSION.md
         mode: "0644"
         content: |
-          # Mission : trois acces refuses, trois causes
+          # Mission : trois accès refusés, trois causes
 
-          Trois conteneurs n arrivent pas a faire leur travail, et les trois
-          butent sur un refus d acces. On lit les trois comme un seul probleme,
-          et les trois causes n ont rien a voir.
+          Trois conteneurs n'arrivent pas à faire leur travail, et les trois
+          butent sur un refus d'accès. On lit les trois comme un seul problème,
+          et les trois causes n'ont rien à voir.
 
-            perm-a   n arrive pas a ecrire dans /ref
-            perm-b   n arrive pas a ecrire dans /donnees
-            perm-c   n a meme pas demarre
-            temoin-sans-bit   n a pas demarre non plus, pour la meme raison, et
-                              vous NE LE REPAREREZ PAS : son code doit rester
-                              lisible jusqu au bout
+            perm-a   n'arrive pas à écrire dans /ref
+            perm-b   n'arrive pas à écrire dans /donnees
+            perm-c   n'a même pas démarré
+            temoin-sans-bit   n'a pas démarré non plus, pour la même raison, et
+                              vous NE LE RÉPAREREZ PAS : son code doit rester
+                              lisible jusqu'au bout
 
-          Essayez vous-meme les deux ecritures, et COMPAREZ LES MESSAGES. Ils ne
-          disent pas la meme chose, et c est la cle : l un parle du systeme de
-          fichiers, l autre des droits. Le premier accuse le MONTAGE, le second
-          dit que le montage est d accord et que ce sont les DROITS qui
+          Essayez vous-même les deux écritures, et COMPAREZ LES MESSAGES. Ils ne
+          disent pas la même chose, et c'est la clé : l'un parle du système de
+          fichiers, l'autre des droits. Le premier accuse le MONTAGE, le second
+          dit que le montage est d'accord et que ce sont les DROITS qui
           refusent.
 
           Renseignez les trois lignes de {{ atelier }}/reponses.txt :
 
-            rw_b=<ce que l inspection de perm-b declare pour son montage>
-            uid_b=<l uid sous lequel perm-b tourne>
+            rw_b=<ce que l'inspection de perm-b déclare pour son montage>
+            uid_b=<l'uid sous lequel perm-b tourne>
             code_c=<le code de sortie de temoin-sans-bit>
 
-          La premiere reponse est celle qui compte : elle prouve que la panne de
-          `perm-b` n est PAS celle de `perm-a`, alors que le symptome se
+          La première réponse est celle qui compte : elle prouve que la panne de
+          `perm-b` n'est PAS celle de `perm-a`, alors que le symptôme se
           ressemble.
 
-          Enfin, reparez les trois :
+          Enfin, réparez les trois :
 
-            perm-a   doit pouvoir ecrire dans /ref
-            perm-b   doit pouvoir ecrire dans /donnees, SANS passer root
+            perm-a   doit pouvoir écrire dans /ref
+            perm-b   doit pouvoir écrire dans /donnees, SANS passer root
             perm-c   doit TOURNER, et avoir produit /tmp/preuve.txt
 
-          Pour `perm-b`, repasser en root reglerait le symptome et serait la
-          mauvaise reponse : le lab precedent sur les permissions a montre
-          laquelle est la bonne.
+          Pour `perm-b`, repasser en root réglerait le symptôme et serait la
+          mauvaise réponse.
 
     # SANS CETTE VÉRIFICATION, un passage mal nettoyé rendrait le lab déjà
     # résolu avant d'être posé. Elle porte sur les trois pannes : le montage de

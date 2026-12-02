@@ -91,19 +91,19 @@ Give an in-memory cache inside a read-only directory, with then without the
 mount point:
 
 ```bash
-mkdir -p reference
-docker run --rm -v "$PWD/reference:/ref:ro" --tmpfs /ref/cache "$IMAGE" true 2>&1 | grep -oE 'read-only file system' | head -1
-mkdir reference/cache
-docker run --rm -v "$PWD/reference:/ref:ro" --tmpfs /ref/cache "$IMAGE" sh -c 'echo ok > /ref/cache/a && cat /ref/cache/a; echo non > /ref/b'
+mkdir -p modeles
+docker run --rm -v "$PWD/modeles:/modeles:ro" --tmpfs /modeles/cache "$IMAGE" true 2>&1 | grep -oE 'read-only file system' | head -1
+mkdir modeles/cache
+docker run --rm -v "$PWD/modeles:/modeles:ro" --tmpfs /modeles/cache "$IMAGE" sh -c 'echo ok > /modeles/cache/a && cat /modeles/cache/a; echo non > /modeles/b'
 ```
 
 ```text
 read-only file system
 ok
-sh: can't create /ref/b: Read-only file system
+sh: can't create /modeles/b: Read-only file system
 ```
 
-Docker has to create `/ref/cache` to mount something on it, and `/ref` is
+Docker has to create `/modeles/cache` to mount something on it, and `/modeles` is
 read-only: the container does not start. When the directory already exists in
 the source, both mounts live together, and each keeps its mode.
 

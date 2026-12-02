@@ -81,10 +81,11 @@ C'est la racine elle-même qui refuse, par l'option `--read-only`, visible dans
 Le script est exécutable, et l'exécution est refusée :
 
 ```bash
-docker run -d --name essai-noexec --tmpfs /outils:noexec "$IMAGE" sleep 600 > /dev/null
+docker run -d --name essai-noexec --tmpfs /outils "$IMAGE" sleep 600 > /dev/null
 docker exec essai-noexec sh -c 'printf "#!/bin/sh\necho lance\n" > /outils/o.sh; chmod 755 /outils/o.sh; stat -c %a /outils/o.sh; /outils/o.sh'
 docker exec essai-noexec sh -c 'grep " /outils " /proc/mounts | grep -o noexec'
 docker exec essai-noexec sh /outils/o.sh
+docker run --rm --tmpfs /outils:exec "$IMAGE" sh -c 'printf "#!/bin/sh\necho lance\n" > /outils/o.sh; chmod 755 /outils/o.sh; /outils/o.sh'
 ```
 
 ```text
@@ -92,20 +93,24 @@ docker exec essai-noexec sh /outils/o.sh
 sh: /outils/o.sh: Permission denied
 noexec
 lance
+lance
 ```
 
-Le mode est bon, c'est le montage qui porte `noexec`. `/proc/mounts`, lu dans
-le conteneur, donne les options réelles. La dernière commande réussit, parce
-que c'est `sh` qui s'exécute et lit le script.
+Aucune option n'a été demandée, et le montage porte pourtant `noexec` : un
+`--tmpfs` est monté `noexec`, `nosuid` et `nodev` par défaut. Le mode est bon,
+c'est le montage qui refuse. `/proc/mounts`, lu dans le conteneur, donne les
+options réelles. `sh /outils/o.sh` réussit, parce que c'est `sh` qui s'exécute
+et lit le script. Avec `--tmpfs /outils:exec`, le même script s'exécute
+directement.
 
 ## 👑 Exercice 4 : root, et pourtant refusé
 
-Root lit d'ordinaire tous les fichiers. Retirez-lui la capability qui le permet
-:
+Root lit d'ordinaire tous les fichiers. Retirez-lui la capability qui le
+permet :
 
 ```bash
 docker run --rm -v "$PWD/coffre:/coffre" "$IMAGE" cat /coffre/dossier/note
-docker run --rm --cap-drop DAC_OVERRIDE --cap-drop DAC_READ_SEARCH -v "$PWD/coffre:/coffre" "$IMAGE" sh -c 'id -u; cat /coffre/dossier/note'
+docker run --rm --cap-drop DAC_OVERRIDE -v "$PWD/coffre:/coffre" "$IMAGE" sh -c 'id -u; cat /coffre/dossier/note'
 ```
 
 ```text
@@ -115,8 +120,12 @@ cat: can't open '/coffre/dossier/note': Permission denied
 ```
 
 L'uid est 0 et l'accès est refusé : `DAC_OVERRIDE` est le pouvoir de root
-d'ignorer les droits des fichiers. Un conteneur durci par `--cap-drop` se
-comporte donc comme un utilisateur ordinaire face aux fichiers des autres.
+d'ignorer les droits des fichiers. `DAC_READ_SEARCH`, qui ne lève que les
+droits de lecture, ne fait pas partie des capabilities que Docker donne par
+défaut : il n'y a rien à retirer. Sans `DAC_OVERRIDE`, root doit respecter les
+droits de lecture et d'écriture des fichiers des autres. Il garde d'autres
+capabilities, comme `CHOWN` et `FOWNER`, qui lui permettent encore de changer
+le propriétaire ou le mode d'un fichier.
 
 ## 🧊 Exercice 5 : un fichier immuable
 
@@ -139,8 +148,9 @@ sh: can't create /d/fige.txt: Operation not permitted
 x
 ```
 
-`Operation not permitted`, et non `Permission denied` : le noyau ne discute pas
-des droits, il interdit l'opération. Ni `stat` ni l'inspection du conteneur ne
+`Operation not permitted`, et non `Permission denied` : le noyau refuse
+l'opération sans regarder les droits. L'attribut `i` interdit toute
+modification, même à root. Ni `stat` ni l'inspection du conteneur ne
 le montrent. `lsattr`, sur l'hôte, affiche le `i`.
 
 ## 🧹 Nettoyage

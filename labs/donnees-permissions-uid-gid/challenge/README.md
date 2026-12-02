@@ -1,107 +1,67 @@
-# "Just run it as root, it will work"
+# A shared depot on the host, without recreating anyone
 
 ## The situation
 
-A service produces reports into a volume. On the day it went live, it could not
-write: the volume belonged to root and the container was running under an
-ordinary account. The console printed `Permission denied`, the release was
-waiting, and someone said the sentence you always hear: "just run it as root, it
-will work".
+Two services exchange files through a host directory, `/srv/echanges`, mounted
+into their containers. The directory was created with `sudo`: it belongs to
+root, and neither of them can write into it. The containers are running and
+hold a state nobody wants to lose: **removing or recreating them is out of the
+question**.
 
-It worked. The service writes, and every report it produces belongs to root.
-
-Six months later, a second container is added, a reviewer that has to take over
-those reports. That one was done properly: it runs under an ordinary account.
-And it writes nothing.
-
-The next sentence coming is "put the volume in 777". That would work too.
+The two services do not come from the same team, and neither do their images.
+One has the shared group as its primary group. The other received it through
+`--group-add`, and keeps its own primary group.
 
 ## What is asked
 
-On `docker.lab`, a throwaway Debian 13 with the engine running. Two containers
-are **already running** and share the volume `rapports-partages`, mounted on
-`/rapports`.
-
-The image `lab-permissions:1.0` carries two accounts in the **same group**:
+On `docker.lab`, a disposable Debian 13 with the engine running. Three
+containers **are already running** and mount `/srv/echanges` on `/echanges`:
 
 ```text
-redacteur       uid 1000, group equipe (gid 2000)
-verificateur    uid 1001, group equipe (gid 2000)
+collecte   uid 2101, primary group 4200
+controle   uid 2202, primary group 2202, supplementary group 4200
+visiteur   uid 2303, primary group 2303, outside group 4200
 ```
 
-Current state, which is the result of two bad answers:
+The directory is `0:0` and `755`. The log `/srv/echanges/registre.log` already
+exists, `0:0` and `0644`, and its content matters. The brief is also dropped in
+`/opt/MISSION.md`.
 
-```text
-rapport        runs as ROOT, because otherwise it could not write
-verificateur   runs as non-root, and it writes nothing
-```
+### 1. `collecte` creates files in the depot
 
-The brief is also written to `/opt/MISSION.md`.
+A file that `collecte` writes into `/echanges` must be created.
 
-### 1. `rapport` no longer runs as root
+### 2. What `controle` creates carries the shared group
 
-Its uid must be non-zero, and its gid must be the shared group's.
+`controle` must create files in `/echanges`, and these files must carry group
+`4200`. A file in group `2202` would be a file `collecte` cannot take over.
 
-Identity is read **inside** the container, not from what was asked at creation:
-it is identity that decides the rights.
+### 3. The log is edited in place
 
-### 2. What `rapport` writes belongs to it
+`collecte` and `controle` must each be able to add a line to
+`/echanges/registre.log`. The log must not be removed or recreated: its first
+line is recorded.
 
-A file it writes into `/rapports` must belong to it **and** carry the shared
-group.
+### 4. The depot names who writes
 
-The two do not separate: being able to write without the file carrying the right
-group would give a volume where each produces files the others cannot take over.
-That is the next failure, and it is worse because it arrives later.
+`/srv/echanges` must belong to group `4200` and give it write access.
+`visiteur` must write neither into the directory nor into the log.
 
-### 3. The directory belongs to the shared group, with write access
+Do not touch `visiteur`: it is the one that shows a `777` would open the depot
+to everyone.
 
-`/rapports` must belong to the shared group and grant it **write** access.
+### A constraint
 
-The owner may well stay root: it is not the owner that grants the right to write
-here.
-
-### 4. The other uid writes, and the volume is not open to everyone
-
-`verificateur`, whose uid is **different**, must also write into `/rapports`.
-And the directory must **not** be open for writing to everyone.
-
-Both halves are inseparable. `chmod 777` would make the three previous checks
-pass: it works, and it gives any process of the container the right to rewrite
-everything.
-
-Do not touch `verificateur`: it is the shared group's witness. Giving it the
-same uid as `rapport` would prove nothing, since the whole point is that two
-different uids work side by side.
-
-### Two things to know before starting
-
-**A container's user is fixed at its creation**: it has to be recreated. It is
-the same rule as for mounts, published ports and the network.
-
-And **you cannot write into a volume without a container that mounts it**. To
-change its rights, start a throwaway one that mounts it, with the privileges
-needed.
-
-### A word on order
-
-Set the volume's rights **before** recreating the container under its account.
-The other way round gives a container that does not write, and you will wrongly
-conclude that the account is the problem.
+No container may be removed or recreated: their identifiers are recorded, and
+they must be running.
 
 ## What is graded
 
-The **state of the system**, and it is measured by **real writing**, not only by
-reading permissions. A permission is declared without always producing the
-expected effect, and it is the effect that counts.
-
-The fourth check explicitly refuses a volume open for writing to everyone.
-`chmod 777` would make the first three pass: it works, and it gives any process
-of the container the right to rewrite everything. The shared group is enough,
-and it **names** who may write.
+The **state of the system**, measured by **real writes** made by each container
+under its own identity. A permission can be declared without always producing
+the expected effect, and the effect is what counts.
 
 ### What is not graded
 
-The command you typed. A volume's rights can be changed in several ways. But the
-state is measured by **real writing**, not only by reading permissions: a
-permission is declared without always producing the expected effect.
+The command you typed. Rights can be fixed in several ways. Only the state
+counts.

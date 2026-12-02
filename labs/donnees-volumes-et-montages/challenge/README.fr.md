@@ -49,8 +49,8 @@ Recréez `archive` sous le **même** nom, avec les trois montages.
 Le volume `coffre-donnees` existe déjà. Montez-le sur `/var/lib/donnees`.
 
 Le contrôle vérifie deux choses : que c'est bien ce volume, nommé, et que le
-conteneur y voit le fichier `marque.txt` que le volume porte **déjà**. Ne pas
-voir cette marque signifie que le montage n'atterrit pas où on l'attend.
+conteneur y voit le fichier `marque.txt` que le volume porte **déjà**. Si le
+conteneur ne voit pas cette marque, le volume n'est pas monté à cet endroit.
 
 Un volume anonyme survivrait aussi au conteneur, mais personne ne le
 retrouverait jamais : le nommer est tout l'intérêt.
@@ -90,8 +90,7 @@ nom et pas le bon contenu.
 ### Une règle à retenir au-delà de ce lab
 
 Un montage **ne s'ajoute pas** à un conteneur existant. C'est la même règle que
-pour les ports publiés et pour le réseau : tout ce qui touche à l'enveloppe d'un
-conteneur se décide à sa création.
+pour les ports publiés : ils se décident à la création du conteneur.
 
 ## Ce qui est noté
 

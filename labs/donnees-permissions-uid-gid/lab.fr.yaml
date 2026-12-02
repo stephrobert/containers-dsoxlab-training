@@ -2,4 +2,4 @@
 # `description` : tout autre champ y est ignoré en silence, parce que le
 # contrat ne se traduit pas.
 title: "Deux conteneurs, un volume, des droits qui tiennent"
-description: "Deux conteneurs d'uid différents, dont aucun n'est root, écrivent dans le même volume sans qu'il soit ouvert à tous."
+description: "Deux conteneurs d'uid et de groupe primaire différents écrivent dans un répertoire de l'hôte, corrigé pendant qu'ils tournent, sans qu'il soit ouvert à tous."

@@ -47,8 +47,8 @@ Recreate `archive` under the **same** name, with the three mounts.
 The volume `coffre-donnees` already exists. Mount it on `/var/lib/donnees`.
 
 The check verifies two things: that it is indeed that volume, named, and that
-the container sees the `marque.txt` file the volume **already** carries. Not
-seeing that mark means the mount does not land where it is expected.
+the container sees the `marque.txt` file the volume **already** carries. If the
+container does not see that mark, the volume is not mounted at that place.
 
 An anonymous volume would also survive the container, but nobody would ever find
 it again: naming it is the point.
@@ -88,8 +88,7 @@ right name and not the right content.
 ### One rule to keep beyond this lab
 
 A mount **cannot be added** to an existing container. It is the same rule as for
-published ports and for the network: everything that touches a container's
-envelope is decided at its creation.
+published ports: they are decided when the container is created.
 
 ## What is graded
 

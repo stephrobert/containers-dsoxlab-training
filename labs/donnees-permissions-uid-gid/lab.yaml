@@ -3,7 +3,7 @@
 id: donnees-permissions-uid-gid                      # REQUIS
 title: "Two containers, one volume, rights that hold"            # REQUIS
 level: c3                     # REQUIS
-description: "Two containers with different uids, neither of them root, write to the same volume without it being open to everyone."
+description: "Two containers with different uids and primary groups write to a host directory, fixed while they run, without it being open to everyone."
 skills:                       # REQUIS, non vide
   - docker
   - volumes

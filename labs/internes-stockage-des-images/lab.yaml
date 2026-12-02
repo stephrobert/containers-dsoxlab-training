@@ -3,7 +3,7 @@
 id: internes-stockage-des-images                      # REQUIS
 title: "Where Docker stores a container's files"            # REQUIS
 level: c3                     # REQUIS
-description: "Find the engine's storage driver and a container's write layer, then see that a file written inside it reads from the host's disk and takes up room there."
+description: "Find the engine's storage driver and a container's write layer, measure what it costs on the host's disk, then find which container fills the disk and free the space without recreating it."
 skills:                       # REQUIS, non vide
   - docker
   - internes

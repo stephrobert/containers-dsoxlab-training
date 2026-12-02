@@ -6,8 +6,8 @@ petit changement qui copie un gros fichier, un fichier creux, l'espace partagé
 entre conteneurs, et une limite qui ne limite rien.
 
 Vous travaillez dans `~/essai-couches`, avec l'image `essai-couches:1` et des
-conteneurs `essai-*`. Le challenge porte sur `entrepot` : n'y touchez pas
-pendant le cours.
+conteneurs `essai-*`. Le challenge porte sur `collecteur`, `indexeur` et
+`archiveur` : n'y touchez pas pendant le cours.
 
 Page associée : [Volumes Docker : conserver ses données et monter des fichiers](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/volumes/).
 
@@ -49,18 +49,21 @@ docker run -d --name essai-supprime essai-couches:1 sleep 600 > /dev/null
 docker exec essai-supprime rm /gros.bin
 docker exec essai-supprime ls /gros.bin
 docker diff essai-supprime
+taille essai-supprime
 docker run --rm essai-couches:1 ls -s /gros.bin | awk '{print $2}'
 ```
 
 ```text
 ls: /gros.bin: No such file or directory
 D /gros.bin
+0.0 Mo
 /gros.bin
 ```
 
 Le conteneur ne voit plus le fichier (`D` dans `docker diff`), mais l'image l'a
 toujours : un autre conteneur le lit. La suppression ajoute une marque dans la
-couche d'écriture, elle n'enlève rien en dessous.
+couche d'écriture, qui ne pèse presque rien (0.0 Mo), et elle n'enlève rien en
+dessous : les 20 Mo restent dans l'image, sur le disque.
 
 ## 🐘 Exercice 2 : un octet qui en coûte vingt millions
 
@@ -79,8 +82,8 @@ taille essai-copie
 20.0 Mo
 ```
 
-Pour modifier un fichier de l'image, le moteur le copie d'abord en entier dans
-la couche d'écriture. Les fichiers modifiés souvent, comme une base, ont donc
+Pour modifier un fichier de l'image, overlayfs, dans le noyau, le copie d'abord
+en entier dans la couche d'écriture. Les fichiers modifiés souvent, comme une base, ont donc
 leur place dans un volume.
 
 ## 🕳️ Exercice 3 : un fichier creux
@@ -145,7 +148,8 @@ dd: error writing '/travail/bloc': No space left on device
 touch: /marque: Read-only file system
 ```
 
-Sur ce moteur, l'option est acceptée et sans effet : les 30 Mo passent, et
+Sur ce moteur, qui range ses couches dans le magasin containerd avec le
+snapshotter overlayfs, l'option est acceptée et sans effet : les 30 Mo passent, et
 `abc` ne provoque aucune erreur. Un code 0 ne prouve donc pas qu'une limite
 s'applique, il faut essayer de la dépasser. La racine en lecture seule et le
 tmpfs d'une taille fixée bornent réellement ce que le conteneur écrit.
@@ -156,6 +160,7 @@ tmpfs d'une taille fixée bornent réellement ce que le conteneur écrit.
 cd ~
 docker rm -f essai-supprime essai-copie essai-creux essai-part1 essai-part2 essai-part3 > /dev/null
 docker rmi essai-couches:1 > /dev/null
+docker builder prune -f > /dev/null
 rm -r ~/essai-couches
 docker ps -a --format '{{.Names}}' | grep -c '^essai-'
 ```
@@ -185,8 +190,8 @@ dsoxlab check internes-stockage-des-images
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : trouver où vivent les écritures d'un conteneur, et
-les peser sur le disque de l'hôte.
+À vous, seul cette fois : trouver quel conteneur remplit le disque, et rendre
+la place sans le recréer.
 
 ```bash
 dsoxlab run internes-stockage-des-images
