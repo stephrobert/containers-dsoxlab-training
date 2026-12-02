@@ -6,7 +6,8 @@ copies a big file, a sparse file, the space shared between containers, and a
 limit that limits nothing.
 
 You work in `~/essai-couches`, with the `essai-couches:1` image and `essai-*`
-containers. The challenge uses `entrepot`: do not touch it during the course.
+containers. The challenge uses `collecteur`, `indexeur` and `archiveur`: do not touch them
+during the course.
 
 Related page: [Docker volumes: keep your data and mount files](https://www.stephane-robert.info/en/docs/docker/keep-data-and-mount-files/).
 
@@ -47,18 +48,21 @@ docker run -d --name essai-supprime essai-couches:1 sleep 600 > /dev/null
 docker exec essai-supprime rm /gros.bin
 docker exec essai-supprime ls /gros.bin
 docker diff essai-supprime
+taille essai-supprime
 docker run --rm essai-couches:1 ls -s /gros.bin | awk '{print $2}'
 ```
 
 ```text
 ls: /gros.bin: No such file or directory
 D /gros.bin
+0.0 Mo
 /gros.bin
 ```
 
 The container no longer sees the file (`D` in `docker diff`), but the image
 still has it: another container reads it. Removing adds a mark in the write
-layer, it takes nothing away below.
+layer, which weighs almost nothing (0.0 Mo), and it takes nothing away below:
+the 20 MB stay in the image, on the disk.
 
 ## 🐘 Exercise 2: one byte that costs twenty million
 
@@ -76,8 +80,8 @@ taille essai-copie
 20.0 Mo
 ```
 
-To change a file of the image, the engine first copies it whole into the write
-layer. Files that change often, such as a database, therefore belong in a
+To change a file of the image, overlayfs, in the kernel, first copies it whole
+into the write layer. Files that change often, such as a database, therefore belong in a
 volume.
 
 ## 🕳️ Exercise 3: a sparse file
@@ -141,7 +145,8 @@ dd: error writing '/travail/bloc': No space left on device
 touch: /marque: Read-only file system
 ```
 
-On this engine, the option is accepted and has no effect: the 30 MB go through,
+On this engine, which stores its layers in the containerd image store with
+the overlayfs snapshotter, the option is accepted and has no effect: the 30 MB go through,
 and `abc` raises no error. A code 0 therefore does not prove that a limit
 applies, you have to try to exceed it. The read-only root and the tmpfs of a
 set size really bound what the container writes.
@@ -152,6 +157,7 @@ set size really bound what the container writes.
 cd ~
 docker rm -f essai-supprime essai-copie essai-creux essai-part1 essai-part2 essai-part3 > /dev/null
 docker rmi essai-couches:1 > /dev/null
+docker builder prune -f > /dev/null
 rm -r ~/essai-couches
 docker ps -a --format '{{.Names}}' | grep -c '^essai-'
 ```
@@ -180,8 +186,8 @@ dsoxlab check internes-stockage-des-images
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: find where a container's writes live, and
-weigh them on the host's disk.
+Your turn, on your own this time: find which container fills the disk, and
+free the space without recreating it.
 
 ```bash
 dsoxlab run internes-stockage-des-images

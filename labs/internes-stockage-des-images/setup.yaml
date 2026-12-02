@@ -2,32 +2,21 @@
 # Joué par `dsoxlab run` avant d'ouvrir la session : il pose la situation que
 # le scénario décrit.
 #
-# CE QUE CE SETUP FABRIQUE, ET POURQUOI. Un conteneur qui dort, et c'est tout.
-# Le sujet n'est pas ce qu'il fait, c'est où le moteur range ce qu'il écrit.
-# Les deux labs précédents montraient ce qu'un conteneur voit et ce qu'il peut
-# consommer ; celui-ci montre où ses fichiers atterrissent VRAIMENT.
+# CE QUE CE SETUP FABRIQUE, ET POURQUOI. Trois conteneurs qui dorment, et un
+# disque qui se remplit. L'un des trois, tiré au sort, a écrit un vrai fichier
+# de 14 à 30 Mio dans sa couche d'écriture, à un chemin tiré au sort. Un
+# autre porte un LEURRE : un fichier creux de 1 Go, que `ls -l` affiche comme
+# le plus gros et qui n'occupe presque aucun bloc. Le troisième n'a presque
+# rien écrit. L'apprenant doit peser les couches, pas lire des tailles
+# apparentes.
 #
-# MESURÉ SUR docker.lab LE 2026-10-30, et ces faits sont le lab :
-#   - pilote `overlayfs` (snapshotter containerd) sur une installation
-#     neuve de Docker 29, `overlay2` apres une mise a niveau ; racine du
-#     moteur `/var/lib/docker` dans les deux cas ;
-#   - l'inspection d'un conteneur donne quatre chemins, et celui qui compte est
-#     `UpperDir` : la couche d'écriture, un répertoire RÉEL du disque de l'hôte ;
-#   - un fichier écrit dans le conteneur s'y lit immédiatement, sans export ni
-#     commande particulière ;
-#   - cette couche ne contient QUE les différences : après une seule écriture,
-#     elle ne portait que ce fichier ;
-#   - `docker ps -s` distingue la taille propre du conteneur de sa taille
-#     virtuelle, image comprise.
+# MESURÉ SUR docker.lab (Docker 29.9.2, magasin containerd) LE 2026-12-02 :
+# un fichier creux de 1 Go créé par `truncate` ne compte pas dans `SizeRw`
+# (4096 octets avant et après) ; 20 Mio écrits par `dd` donnent 20975616.
 #
-# UN PIÈGE ÉVITÉ À L'ÉCRITURE DU LAB, et il vaut d'être noté. Pour démontrer le
-# copy-up, la première idée était de faire modifier `/etc/hostname`. Mesuré :
-# la modification n'apparaît pas dans la couche d'écriture, parce que ce fichier
-# est un montage que Docker pose depuis le répertoire du conteneur, et non un
-# fichier de l'image. Le lab ne s'appuie donc pas dessus.
-#
-# AUCUNE VALEUR N'EST ÉCRITE DANS L'ÉNONCÉ : le chemin de la couche dépend d'un
-# identifiant tiré à chaque création.
+# LE RELEVÉ EST PRIVÉ (0600, root) : le coupable, le chemin, la taille et les
+# identifiants des trois conteneurs. Les contrôles le lisent en root, jamais
+# l'apprenant.
 - name: Préparer le lab internes-stockage-des-images
   hosts: lab_target
   become: true
@@ -36,8 +25,11 @@
       alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
     tag_local: lab-stockage:1.0
     atelier: /opt/lab-stockage
-    marque_attendue: ceci-a-ete-ecrit-dans-le-conteneur
-    megaoctets_a_ecrire: 5
+    releve: /var/lib/dsoxlab/internes-stockage-des-images/releve
+    conteneurs:
+      - collecteur
+      - indexeur
+      - archiveur
   tasks:
     - name: Noter si le socle public etait deja present
       # UN LAB NE REND QUE CE QU'IL A POSE. Le socle public est partage entre
@@ -103,9 +95,9 @@
         cmd: docker tag {{ image_epinglee }} {{ tag_local }}
       changed_when: true
 
-    - name: Repartir d'une table rase, un passage précédent a pu laisser son conteneur
+    - name: Repartir d'une table rase, un passage précédent a pu laisser ses conteneurs
       ansible.builtin.shell:
-        cmd: docker rm -f entrepot 2>/dev/null || true
+        cmd: docker rm -f entrepot {{ conteneurs | join(' ') }} 2>/dev/null || true
       changed_when: false
 
     - name: Déposer le répertoire de travail de la mission
@@ -114,101 +106,85 @@
         state: directory
         mode: "0755"
 
-    - name: Retirer des réponses laissées par un passage précédent
-      ansible.builtin.file:
-        path: "{{ atelier }}/reponses.txt"
-        state: absent
-
-    # LE CONTENEUR EST VIERGE : aucune écriture dedans, pour que sa couche
-    # d'écriture soit vide et que les deux gestes de l'apprenant s'y voient.
-    - name: Lancer `entrepot`, qui n'a encore rien écrit
+    - name: Lancer les trois conteneurs, qui n'ont encore rien écrit
       ansible.builtin.command:
-        cmd: docker run -d --name entrepot {{ tag_local }} sh -c "sleep infinity"
+        cmd: docker run -d --name {{ item }} {{ tag_local }} sh -c "sleep infinity"
+      loop: "{{ conteneurs }}"
       changed_when: true
 
-    - name: Attendre que la couche d'écriture existe sur le disque
-      # CE QU'ON ATTEND N'EST PAS UN CHAMP, C'EST UN REPERTOIRE. L'ancienne
-      # version attendait `GraphDriver.Data.UpperDir` non vide ; en magasin
-      # containerd, defaut d'une installation neuve de Docker 29, `GraphDriver`
-      # vaut `null`, l'attente echouait apres quinze essais et le setup sortait
-      # en 2, donc avant que l'apprenant commence. Le chemin se calcule selon le
-      # magasin present, et `test -d` tranche sans en supposer un.
+    # LE TIRAGE AU SORT EST LE LAB : rien ne se recopie d'un passage à l'autre,
+    # ni le nom du coupable, ni le chemin, ni la taille.
+    - name: Faire écrire le coupable, poser le leurre, et tenir le relevé
       ansible.builtin.shell:
+        executable: /bin/bash
         cmd: |
-          set -eu
-          if test "$(docker info --format '{{ "{{" }}.Driver{{ "}}" }}')" = overlay2; then
-            couche="$(docker container inspect entrepot \
-              --format '{{ "{{" }}.GraphDriver.Data.UpperDir{{ "}}" }}')"
-          else
-            id="$(docker container inspect entrepot --format '{{ "{{" }}.Id{{ "}}" }}')"
-            couche="$(findmnt -no OPTIONS "/var/lib/docker/rootfs/overlayfs/$id" \
-              | tr , '\n' | sed -n 's/^upperdir=//p')"
-          fi
-          test -n "$couche"
-          test -d "$couche"
-      register: attente
-      until: attente.rc == 0
-      retries: 15
-      delay: 2
-      changed_when: false
+          set -euo pipefail
+          read -r coupable leurre calme < <(printf '%s\n' {{ conteneurs | join(' ') }} | shuf | paste -sd ' ')
+          taille=$(shuf -i 14-30 -n 1)
+          dossier=$(od -An -tx1 -N3 /dev/urandom | tr -d ' \n')
+          fichier="/var/cache/$dossier/flux.bin"
+          docker exec "$coupable" sh -c "mkdir -p /var/cache/$dossier && dd if=/dev/urandom of=$fichier bs=1M count=$taille 2>/dev/null"
+          reserve=$(od -An -tx1 -N3 /dev/urandom | tr -d ' \n')
+          docker exec "$leurre" sh -c "mkdir -p /var/tmp/$reserve && truncate -s 1G /var/tmp/$reserve/reserve.img"
+          docker exec "$calme" sh -c "echo pret > /tmp/etat"
+          install -d -m 0700 "$(dirname {{ releve }})"
+          {
+            echo "coupable=$coupable"
+            echo "fichier=$fichier"
+            echo "taille=$taille"
+            for c in {{ conteneurs | join(' ') }}; do
+              echo "id_$c=$(docker container inspect "$c" --format '{{ '{{' }}.Id{{ '}}' }}')"
+            done
+          } > {{ releve }}
+          chmod 0600 {{ releve }}
+      changed_when: true
 
-    - name: Déposer le formulaire de réponses, avec ses deux clés et rien d'autre
+    - name: Déposer le formulaire de réponses, avec ses trois clés et rien d'autre
       ansible.builtin.copy:
         dest: "{{ atelier }}/reponses.txt"
-        mode: "0644"
+        mode: "0666"
         content: |
-          # Une ligne par entree, sans espace autour du signe egal.
-          pilote=
-          ecriture=
+          # Une ligne par entrée, sans espace autour du signe égal.
+          coupable=
+          fichier=
+          taille=
 
     - name: Déposer l'énoncé sur la machine, comme le fait le reste du catalogue
       ansible.builtin.copy:
         dest: /opt/MISSION.md
         mode: "0644"
         content: |
-          # Mission : ou atterrissent vraiment les fichiers d un conteneur
+          # Mission : le disque se remplit, trouvez qui le remplit
 
-          Le conteneur `entrepot` tourne, et il n a encore rien ecrit.
+          Trois conteneurs tournent : {{ conteneurs | join(', ') }}. Aucun n'a
+          de volume. Pourtant la partition de /var se remplit.
 
-          Les deux labs precedents montraient ce qu un conteneur VOIT et ce
-          qu il peut CONSOMMER. Celui-ci montre ou ses fichiers ATTERRISSENT :
-          sur le disque de l hote, dans un repertoire ordinaire, que vous
-          pouvez ouvrir.
+          Renseignez les trois lignes de {{ atelier }}/reponses.txt :
 
-          Renseignez les deux lignes de {{ atelier }}/reponses.txt :
+            coupable=<le conteneur dont la couche d'écriture pèse le plus>
+            fichier=<le chemin ABSOLU, VU DU CONTENEUR, du fichier en cause>
+            taille=<ce que pesait sa couche d'écriture, en Mio, arrondi>
 
-            pilote=<le pilote de stockage que le moteur emploie>
-            ecriture=<le chemin ABSOLU de la couche d ECRITURE de `entrepot`,
-                      sur l hote>
+          Puis rendez la place sur le disque SANS supprimer ni recréer aucun
+          conteneur : leurs identifiants sont relevés.
 
-          Puis, DEPUIS LE CONTENEUR, faites deux choses :
+          Méfiez-vous des tailles apparentes. Pesez avant d'agir : une fois
+          la place rendue, la taille ne se relit plus.
 
-            1. ecrivez dans /trace-ecriture.txt la ligne
-               {{ marque_attendue }}
-            2. creez un fichier /charge.bin de {{ megaoctets_a_ecrire }} Mo
-
-          Les deux doivent se retrouver sur le DISQUE DE L HOTE, dans la couche
-          d ecriture. C est le sujet du lab : ce qu un conteneur ecrit n est pas
-          nulle part, c est sur votre disque, et cela se mesure.
-
-          Le chemin de la couche depend d un identifiant tire a chaque
-          creation : il n y a rien a recopier d un passage precedent.
-
-    # SANS CETTE VÉRIFICATION, un passage mal nettoyé rendrait le lab déjà
-    # résolu avant d'être posé. Elle porte sur le fait dont dépend l'énoncé : la
-    # couche d'écriture du conteneur est vide.
+    # SANS CETTE VÉRIFICATION, un tirage raté laisserait un lab sans coupable :
+    # la couche du coupable doit peser sa charge, les deux autres presque rien.
     - name: Vérifier que la situation est bien celle que le scénario décrit
       ansible.builtin.shell:
+        executable: /bin/bash
         cmd: |
-          set -eu
-          if test "$(docker info --format '{{ "{{" }}.Driver{{ "}}" }}')" = overlay2; then
-            couche="$(docker container inspect entrepot \
-              --format '{{ "{{" }}.GraphDriver.Data.UpperDir{{ "}}" }}')"
-          else
-            id="$(docker container inspect entrepot --format '{{ "{{" }}.Id{{ "}}" }}')"
-            couche="$(findmnt -no OPTIONS "/var/lib/docker/rootfs/overlayfs/$id" \
-              | tr , '\n' | sed -n 's/^upperdir=//p')"
-          fi
-          test -d "$couche"
-          test -z "$(ls -A "$couche")"
+          set -euo pipefail
+          coupable=$(sed -n 's/^coupable=//p' {{ releve }})
+          taille=$(sed -n 's/^taille=//p' {{ releve }})
+          poids=$(docker container inspect --size "$coupable" --format '{{ '{{' }}.SizeRw{{ '}}' }}')
+          test "$poids" -ge $(( taille * 1048576 ))
+          for c in {{ conteneurs | join(' ') }}; do
+            test "$c" = "$coupable" && continue
+            p=$(docker container inspect --size "$c" --format '{{ '{{' }}.SizeRw{{ '}}' }}')
+            test "$p" -lt 1048576
+          done
       changed_when: false
