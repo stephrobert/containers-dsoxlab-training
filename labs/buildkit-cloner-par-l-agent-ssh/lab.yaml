@@ -1,0 +1,46 @@
+# Lab buildkit-cloner-par-l-agent-ssh. Les champs marqués REQUIS sont exigés par le validator : sans eux,
+# le lab est refusé, ou pire, disparaît du catalogue sans un mot.
+id: buildkit-cloner-par-l-agent-ssh           # REQUIS
+title: "Clone a private repository during the build through the SSH agent"
+level: c2                     # REQUIS
+description: "Let the SSH agent sign a git clone during the build, give the server key through a checked known_hosts line, and make the build refuse to run without the agent, with no private key in the image or its context."
+skills:                       # REQUIS, non vide
+  - docker
+  - buildkit
+  - ssh-mount
+distros:                      # REQUIS, non vide
+  - debian13
+doc_url: https://www.stephane-robert.info/en/docs/docker/build-with-secrets-and-private-access/#practice
+lab_type: lab
+estimated_time: 30m
+runtime:
+  type: vm
+  targets:                    # REQUIS pour vm, non vide
+    - name: cible
+      host: docker.lab          # doit exister dans meta.yml: infra.hosts[]
+  default: cible
+validation:
+  functional: true
+  security: true
+  persistence_after_reboot: false
+criteria:
+  - id: clone-par-l-agent
+    label: "The image is built from the private repository, cloned at build time through the agent"
+    tests:
+      - test_l_image_rend_le_module_du_depot
+      - test_reconstruit_sur_un_depot_neuf_avec_l_agent
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/build/buildkit/
+  - id: cle-hors-de-l-image
+    label: "No private key is left in the image or in the build context"
+    tests:
+      - test_aucune_cle_privee_dans_l_image
+      - test_la_cle_n_est_plus_dans_le_contexte
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/build/buildkit/
+  - id: agent-exige
+    label: "Without the agent, BuildKit refuses to run the clone step"
+    tests:
+      - test_le_build_refuse_de_partir_sans_agent
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/build/buildkit/

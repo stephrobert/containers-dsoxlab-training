@@ -1,0 +1,38 @@
+---
+# Joué par `dsoxlab clean` et `dsoxlab reset` : il défait ce que setup.yaml a
+# posé, pour que le lab se rejoue à l'identique. Il ne touche qu'aux objets
+# nommés de ce lab, jamais au cache de build des autres.
+- name: Défaire le lab buildkit-cloner-par-l-agent-ssh
+  hosts: lab_target
+  become: true
+  tasks:
+    - name: Retirer le serveur Git privé
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if ! command -v docker >/dev/null 2>&1; then exit 0; fi
+          docker rm -f dsoxlab-agent-depot >/dev/null 2>&1 || true
+      changed_when: false
+
+    - name: Retirer seulement les images du lab
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if ! command -v docker >/dev/null 2>&1; then exit 0; fi
+          for image in dsoxlab-agent:finale dsoxlab-agent:test; do
+            if docker image inspect "$image" >/dev/null 2>&1; then
+              docker image rm -f "$image"
+            fi
+          done
+          images=$(docker image ls -aq --filter label=dsoxlab.lab=buildkit-cloner-par-l-agent-ssh)
+          if test -n "$images"; then docker image rm -f $images; fi
+      changed_when: false
+
+    - name: Retirer l'atelier, l'état et la mission
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /opt/lab-buildkit-agent
+        - /root/.lab-buildkit-agent.json
+        - /opt/MISSION.md

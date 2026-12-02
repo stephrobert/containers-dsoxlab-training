@@ -220,6 +220,7 @@ sections:
       - images-healthcheck
       - images-tester-le-contrat
       - buildkit-cache-monte
+      - buildkit-cloner-par-l-agent-ssh
       - buildkit-secret-de-build
       - images-multi-architecture
       - epreuve-livrer-une-premiere-image

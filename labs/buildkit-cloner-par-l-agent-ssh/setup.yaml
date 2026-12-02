@@ -1,0 +1,165 @@
+---
+# Joué par `dsoxlab run` avant d'ouvrir la session : il pose la situation que
+# le scénario décrit. Un serveur Git privé tourne dans un conteneur et n'accepte
+# qu'une clé ; le Dockerfile de départ copie cette clé dans l'image pour cloner.
+- name: Préparer le lab buildkit-cloner-par-l-agent-ssh
+  hosts: lab_target
+  become: true
+  vars:
+    atelier: /opt/lab-buildkit-agent
+    apprenant: "{{ ansible_user | default('ansible') }}"
+    alpine: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+  tasks:
+    - name: Installer Docker, Buildx et le client SSH
+      ansible.builtin.apt:
+        name: [docker-ce, docker-buildx-plugin, openssh-client, python3]
+        state: present
+        update_cache: true
+
+    - name: Démarrer Docker
+      ansible.builtin.systemd_service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Autoriser le compte apprenant
+      ansible.builtin.user:
+        name: "{{ apprenant }}"
+        groups: docker
+        append: true
+
+    - name: Créer l'atelier
+      ansible.builtin.file:
+        path: "{{ item.chemin }}"
+        state: directory
+        owner: "{{ item.proprietaire }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {chemin: "{{ atelier }}", proprietaire: root, mode: "0755"}
+        - {chemin: "{{ atelier }}/serveur", proprietaire: root, mode: "0700"}
+        - {chemin: "{{ atelier }}/appli", proprietaire: "{{ apprenant }}", mode: "0755"}
+
+    - name: Lire l'état du dépôt, s'il existe déjà
+      ansible.builtin.slurp:
+        src: /root/.lab-buildkit-agent.json
+      register: etat_lu
+      failed_when: false
+
+    - name: Garder le module déjà tiré, ou en tirer un
+      ansible.builtin.set_fact:
+        module: >-
+          {{ (etat_lu.content | b64decode | from_json).module
+             if etat_lu.content is defined
+             else 'module-' ~ lookup('ansible.builtin.password', '/dev/null', length=20, chars=['ascii_lowercase', 'digits']) }}
+
+    - name: Poser l'état du dépôt
+      ansible.builtin.copy:
+        dest: /root/.lab-buildkit-agent.json
+        content: "{{ {'module': module} | to_json }}"
+        mode: "0600"
+
+    - name: Générer la clé du dépôt, remise au compte apprenant
+      ansible.builtin.command:
+        cmd: ssh-keygen -q -t ed25519 -N '' -C dsoxlab-depot -f {{ atelier }}/cle-depot
+        creates: "{{ atelier }}/cle-depot"
+
+    - name: Donner la clé au compte apprenant
+      ansible.builtin.file:
+        path: "{{ atelier }}/{{ item.nom }}"
+        owner: "{{ apprenant }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {nom: cle-depot, mode: "0600"}
+        - {nom: cle-depot.pub, mode: "0644"}
+
+    - name: Générer la clé d'hôte du serveur
+      ansible.builtin.command:
+        cmd: ssh-keygen -q -t ed25519 -N '' -C depot-git -f {{ atelier }}/serveur/ssh_host_ed25519_key
+        creates: "{{ atelier }}/serveur/ssh_host_ed25519_key"
+
+    - name: Donner au serveur la clé publique autorisée
+      ansible.builtin.copy:
+        src: "{{ atelier }}/cle-depot.pub"
+        remote_src: true
+        dest: "{{ atelier }}/serveur/autorisee.pub"
+        mode: "0644"
+
+    - name: Déposer le script du serveur, et sa copie lisible pour le cours
+      ansible.builtin.copy:
+        src: fixtures/depot-git.sh
+        dest: "{{ item }}"
+        mode: "0755"
+      loop:
+        - "{{ atelier }}/serveur/depot-git.sh"
+        - "{{ atelier }}/depot-git.sh"
+
+    - name: Lancer le serveur Git privé
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if test "$(docker inspect -f '{{ '{{' }}.State.Running{{ '}}' }}' dsoxlab-agent-depot 2>/dev/null)" = true; then
+            echo deja
+            exit 0
+          fi
+          docker rm -f dsoxlab-agent-depot >/dev/null 2>&1 || true
+          docker run -d --name dsoxlab-agent-depot --restart unless-stopped \
+            --label dsoxlab.lab=buildkit-cloner-par-l-agent-ssh \
+            -e PORT=2298 -e DEPOT=outils -e FICHIER=module.txt \
+            -e CONTENU="{{ module }}" -p 2298:2298 \
+            -v {{ atelier }}/serveur:/hote:ro \
+            {{ alpine }} sh /hote/depot-git.sh
+      register: lancement
+      changed_when: "'deja' not in lancement.stdout"
+
+    - name: Attendre que le serveur SSH réponde
+      ansible.builtin.command:
+        cmd: ssh-keyscan -p 2298 -t ed25519 {{ ansible_default_ipv4.address }}
+      register: balayage
+      until: "'ssh-ed25519' in balayage.stdout"
+      retries: 60
+      delay: 2
+      changed_when: false
+
+    - name: Lire la clé publique d'hôte du serveur
+      ansible.builtin.slurp:
+        src: "{{ atelier }}/serveur/ssh_host_ed25519_key.pub"
+      register: cle_hote
+
+    - name: Poser la ligne known_hosts, vérifiée par construction
+      ansible.builtin.copy:
+        dest: "{{ atelier }}/appli/known_hosts"
+        owner: "{{ apprenant }}"
+        mode: "0644"
+        content: "[{{ ansible_default_ipv4.address }}]:2298 {{ (cle_hote.content | b64decode).split()[0:2] | join(' ') }}\n"
+
+    - name: Copier la clé dans le contexte, comme le Dockerfile de départ l'attend
+      ansible.builtin.copy:
+        src: "{{ atelier }}/cle-depot"
+        remote_src: true
+        dest: "{{ atelier }}/appli/cle-depot"
+        owner: "{{ apprenant }}"
+        mode: "0600"
+
+    - name: Déposer le Dockerfile de départ, qui embarque la clé
+      ansible.builtin.copy:
+        dest: "{{ atelier }}/appli/Dockerfile"
+        owner: "{{ apprenant }}"
+        mode: "0644"
+        content: |
+          # syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
+          FROM {{ alpine }}
+          LABEL dsoxlab.lab="buildkit-cloner-par-l-agent-ssh"
+          ARG DEPOT_HOTE
+          RUN apk add --no-cache git openssh-client
+          COPY known_hosts /root/.ssh/known_hosts
+          COPY cle-depot /root/.ssh/id_ed25519
+          RUN chmod 600 /root/.ssh/id_ed25519 \
+           && git clone ssh://git@${DEPOT_HOTE}:2298/srv/git/outils.git /app \
+           && rm /root/.ssh/id_ed25519
+          CMD ["cat", "/app/module.txt"]
+
+    - name: Déposer la mission
+      ansible.builtin.copy:
+        src: "challenge/README{{ '.fr' if lookup('env', 'DSOXLAB_LANG') == 'fr' else '' }}.md"
+        dest: /opt/MISSION.md
+        mode: "0644"
