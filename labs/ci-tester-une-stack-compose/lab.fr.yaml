@@ -1,0 +1,14 @@
+# Surcharge française du lab ci-tester-une-stack-compose. Elle ne porte QUE
+# `title`, `description`, `doc_url` et les libellés `criteria` (`id`, `label`) :
+# tout autre champ y est ignoré en silence. `doc_url` y porte la page française,
+# `lab.yaml` la page anglaise (dsoxlab 0.9.3).
+title: "Faire tester vraiment une stack Compose par un job de CI"
+doc_url: https://www.stephane-robert.info/docs/conteneurisation/cicd-images/#mettre-en-pratique
+description: "Corriger le script de CI d'une stack Compose à deux services : refuser un arbre non commité, attendre la santé des services avant les tests, donner à chaque exécution son propre nom de projet, rendre le code du test et nettoyer à chaque sortie."
+criteria:
+  - id: teste-le-commit
+    label: "Sur un commit sain, le job attend la santé des services et teste la valeur commitée"
+  - id: code-du-test
+    label: "Le job rend le code du test, et refuse un arbre non commité avec le code 2"
+  - id: jobs-isoles-et-nettoyes
+    label: "Deux jobs simultanés ne se gênent pas, et rien ne reste sur le moteur"

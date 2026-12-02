@@ -1,0 +1,26 @@
+services:
+  stock:
+    build:
+      context: .
+    image: relais:${COURT:?}
+    command: ["sh", "/app/stock/demarrer.sh"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+  front:
+    image: relais:${COURT:?}
+    command: ["sh", "/app/front/demarrer.sh"]
+    depends_on:
+      stock:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+  verif:
+    image: relais:${COURT:?}
+    profiles: ["tests"]
+    command: ["sh", "/app/tests/verifier.sh"]

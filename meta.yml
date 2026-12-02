@@ -220,7 +220,9 @@ sections:
       - images-healthcheck
       - images-tester-le-contrat
       - buildkit-cache-monte
+      - buildkit-cloner-par-l-agent-ssh
       - buildkit-secret-de-build
+      - images-compiler-en-croise-multi-architecture
       - images-multi-architecture
       - epreuve-livrer-une-premiere-image
 
@@ -315,6 +317,7 @@ sections:
       promotion, and a complete chain to take over without being told the
       topic.
     labs:
+      - ci-tester-une-stack-compose
       - compose-dans-une-ci
       - image-scan-de-vulnerabilites
       - images-signature-identite

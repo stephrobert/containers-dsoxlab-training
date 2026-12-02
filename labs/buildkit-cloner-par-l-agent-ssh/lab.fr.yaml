@@ -1,0 +1,14 @@
+# Surcharge française du lab buildkit-cloner-par-l-agent-ssh. Elle ne porte QUE
+# `title`, `description`, `doc_url` et les libellés `criteria` (`id`, `label`) :
+# tout autre champ y est ignoré en silence. `doc_url` y porte la page française,
+# `lab.yaml` la page anglaise (dsoxlab 0.9.3).
+title: "Cloner un dépôt privé pendant le build par l'agent SSH"
+doc_url: https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/build/buildkit/#mettre-en-pratique
+description: "Faire signer un git clone par l'agent SSH pendant le build, donner la clé du serveur par une ligne known_hosts vérifiée, et faire refuser le build sans agent, sans aucune clé privée dans l'image ni dans son contexte."
+criteria:
+  - id: clone-par-l-agent
+    label: "L'image est construite à partir du dépôt privé, cloné pendant le build par l'agent"
+  - id: cle-hors-de-l-image
+    label: "Aucune clé privée ne reste dans l'image ni dans le contexte de build"
+  - id: agent-exige
+    label: "Sans agent, BuildKit refuse de lancer l'étape de clonage"

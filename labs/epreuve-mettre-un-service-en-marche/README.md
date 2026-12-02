@@ -7,7 +7,7 @@ destroying what has to be preserved. It closes the first module and re-explains
 nothing.
 
 Its `lab_type: challenge` is what allows its `exam_passing_score`, set to **75**.
-The five checks are of equal weight, and one of them is critical.
+The six checks are of equal weight, and one of them is critical.
 
 ## The four obstacles planted, stated nowhere in the brief
 

@@ -298,6 +298,10 @@
                    args=<les arguments effectifs, separes par une espace>
 
                Ecrivez `args=` sans rien apres s il n y en a aucun.
+            6. `{{ service }}` tourne avec une MEMOIRE limitee a 96 Mio (`96m`)
+               et au plus UN DEMI PROCESSEUR (`0.5`) : la machine est partagee,
+               le service ne doit pas en prendre davantage, et il doit repondre
+               malgre ces limites.
 
           Ni construction d image, ni volume, ni port publie : ce n est pas le
           sujet.

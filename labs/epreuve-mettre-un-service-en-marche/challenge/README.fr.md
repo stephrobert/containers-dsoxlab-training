@@ -34,6 +34,10 @@ au premier regard.
    args=<les arguments effectifs, séparés par une espace>
    ```
 
+6. `annuaire` tourne avec une **mémoire limitée à 96 Mio** (`96m`) et **au
+   plus un demi-processeur** (`0.5`), et il répond malgré ces limites. La
+   machine est partagée : le service ne doit pas en prendre davantage.
+
 L'énoncé complet, avec la valeur de configuration à rendre, est sur la machine
 dans `/opt/lab-mise-en-marche/MISSION.md`.
 
@@ -45,7 +49,7 @@ L'image `lab-mise-en-marche:1.0` est fournie et porte le service : il n'y a
 
 ## Comment vous êtes noté
 
-Cinq contrôles de poids égal, et **seul l'état final compte**. Aucune commande
+Six contrôles de poids égal, et **seul l'état final compte**. Aucune commande
 n'est imposée : deux façons d'arriver au même état reçoivent la même note.
 
 Le seuil est de **75 sur 100**. Une exigence ne se compense par aucun total :
@@ -60,7 +64,7 @@ Quatre indices sont disponibles, et **ils coûtent des points** : `dsoxlab hint`
 Ce poste a été « installé » par quelqu'un qui est parti. Le moteur est présent,
 rien ne tourne, et deux conteneurs arrêtés traînent, issus de la même image.
 
-### Les cinq contrôles
+### Les six contrôles
 
 Ils sont de poids égal, et chacun porte sur un fait vérifiable.
 
@@ -95,6 +99,13 @@ la commande**. Le contrôle ne compare pas à des valeurs figées : il recrée l
 conteneur décrit, sans le démarrer, lit ce que le moteur en a retenu, puis le
 retire. Votre prédiction est donc mesurée contre le moteur lui-même.
 
+#### 6. Le service tourne sous les limites demandées
+
+Le contrôle lit dans le moteur la mémoire et le processeur que `annuaire` a
+reçus : 96 Mio, et un demi-processeur. Deux façons de poser la même limite de
+processeur reçoivent la même note. Puis il interroge le service : une limite
+qui l'empêcherait de répondre ne compte pas.
+
 ### Ce qui est fourni
 
 L'image `lab-mise-en-marche:1.0` porte le service. Rien à construire. Elle lit
@@ -105,7 +116,7 @@ Ni volume ni port publié : ce n'est pas le sujet.
 
 ### Le barème
 
-Cinq contrôles de poids égal, seuil à **75 sur 100**, et **seul l'état final
+Six contrôles de poids égal, seuil à **75 sur 100**, et **seul l'état final
 compte**.
 
 Quatre indices, du plus vague au plus explicite, et **ils coûtent des points** :

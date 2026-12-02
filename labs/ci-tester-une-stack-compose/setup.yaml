@@ -1,0 +1,86 @@
+---
+# Joué par `dsoxlab run` avant d'ouvrir la session : il pose le dépôt de la
+# stack relais, commité, avec un ci.sh qui construit et teste sans attendre la
+# santé des services, sans trap, sous un nom de projet fixe et sans refuser un
+# arbre modifié.
+- name: Préparer le lab ci-tester-une-stack-compose
+  hosts: lab_target
+  become: true
+  vars:
+    atelier: /opt/lab-ci-relais
+    apprenant: "{{ ansible_user | default('ansible') }}"
+    image_alpine: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+  tasks:
+    - name: Installer Docker, Compose et Git
+      ansible.builtin.apt:
+        name: [docker-ce, docker-buildx-plugin, docker-compose-plugin, git]
+        state: present
+        update_cache: true
+
+    - name: Démarrer Docker
+      ansible.builtin.systemd_service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Autoriser le compte apprenant
+      ansible.builtin.user:
+        name: "{{ apprenant }}"
+        groups: docker
+        append: true
+
+    - name: Noter si l'image de base était déjà là, pour ne pas la retirer au nettoyage
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if test -e /root/.lab-ci-relais-images; then exit 0; fi
+          if docker image inspect '{{ image_alpine }}' >/dev/null 2>&1; then
+            : > /root/.lab-ci-relais-images
+          else
+            echo '{{ image_alpine }}' > /root/.lab-ci-relais-images
+          fi
+      changed_when: false
+
+    - name: Tirer l'image de base, pour que les jobs tournent sans réseau sortant
+      ansible.builtin.command:
+        cmd: docker pull -q {{ image_alpine }}
+      changed_when: false
+
+    - name: Créer l'atelier
+      ansible.builtin.file:
+        path: "{{ atelier }}"
+        state: directory
+        owner: "{{ apprenant }}"
+        mode: "0755"
+
+    - name: Poser le dépôt de la stack
+      ansible.builtin.copy:
+        src: fixtures/depot/
+        dest: "{{ atelier }}/depot/"
+        owner: "{{ apprenant }}"
+        mode: preserve
+        force: false
+
+    - name: Faire du dépôt un vrai dépôt Git
+      become_user: "{{ apprenant }}"
+      ansible.builtin.command:
+        argv: [git, -C, "{{ atelier }}/depot", init, -q, -b, main]
+        creates: "{{ atelier }}/depot/.git"
+      register: depot_neuf
+
+    - name: Commiter l'état de départ, sans identité personnelle
+      become_user: "{{ apprenant }}"
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          cd {{ atelier }}/depot
+          git add .
+          git -c user.name=DSOxLab -c user.email=fixture@lab.invalid commit -q -m "Stack relais, job de CI de départ"
+      when: depot_neuf.changed
+      changed_when: true
+
+    - name: Déposer la mission
+      ansible.builtin.copy:
+        src: "challenge/README{{ '.fr' if lookup('env', 'DSOXLAB_LANG') == 'fr' else '' }}.md"
+        dest: /opt/MISSION.md
+        mode: "0644"

@@ -1,0 +1,14 @@
+# Surcharge française du lab images-compiler-en-croise-multi-architecture. Elle ne porte QUE
+# `title`, `description`, `doc_url` et les libellés `criteria` (`id`, `label`) :
+# tout autre champ y est ignoré en silence. `doc_url` y porte la page française,
+# `lab.yaml` la page anglaise (dsoxlab 0.9.3).
+title: "Compiler en croisé une image amd64 et arm64, sans émulation"
+doc_url: https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/multi-architecture/#mettre-en-pratique
+description: "Corriger un Dockerfile dont la variante arm64 livre un binaire amd64 : compiler une seule fois sur la machine qui construit, pour chaque cible, avec TARGETOS et TARGETARCH, publier l'index dans un registre local et prouver l'architecture de chaque binaire sans QEMU."
+criteria:
+  - id: index-deux-plateformes
+    label: "L'index publié porte exactement linux/amd64 et linux/arm64"
+  - id: binaire-de-la-bonne-architecture
+    label: "Chaque variante porte un binaire de son architecture, construit depuis le programme actuel"
+  - id: compilation-croisee
+    label: "L'image se reconstruit pour les deux plateformes sans aucun émulateur"

@@ -34,6 +34,10 @@ tells them apart at first glance.
    args=<the effective arguments, separated by a space>
    ```
 
+6. `annuaire` runs with **memory limited to 96 MiB** (`96m`) and **at most
+   half a CPU** (`0.5`), and it still answers under these limits. The machine
+   is shared: the service must not take more.
+
 The full brief, with the configuration value to serve, is on the machine in
 `/opt/lab-mise-en-marche/MISSION.md`.
 
@@ -45,7 +49,7 @@ subject.
 
 ## How you are graded
 
-Five checks of equal weight, and **only the final state counts**. No command is
+Six checks of equal weight, and **only the final state counts**. No command is
 imposed: two ways of reaching the same state get the same mark.
 
 The pass mark is **75 out of 100**. One requirement is made up for by no total:
@@ -60,7 +64,7 @@ Four hints are available, and **they cost points**: `dsoxlab hint`.
 This host was "set up" by someone who has left. The engine is there, nothing
 runs, and two stopped containers are lying around, from the same image.
 
-### The five checks
+### The six checks
 
 They are of equal weight, and each rests on a verifiable fact.
 
@@ -95,6 +99,13 @@ the command**. The check does not compare against frozen values: it recreates th
 container described, without starting it, reads what the engine kept, then
 removes it. Your prediction is therefore measured against the engine itself.
 
+#### 6. The service runs under the requested limits
+
+The check reads from the engine the memory and the CPU `annuaire` was given:
+96 MiB, and half a CPU. Two ways of setting the same CPU limit get the same
+mark. Then it queries the service: a limit that would stop it from answering
+does not count.
+
 ### What is provided
 
 The `lab-mise-en-marche:1.0` image carries the service. Nothing to build. It
@@ -105,7 +116,7 @@ No volume and no published port: that is not the subject.
 
 ### The marking
 
-Five checks of equal weight, pass mark **75 out of 100**, and **only the final
+Six checks of equal weight, pass mark **75 out of 100**, and **only the final
 state counts**.
 
 Four hints, from the vaguest to the most explicit, and **they cost points**:

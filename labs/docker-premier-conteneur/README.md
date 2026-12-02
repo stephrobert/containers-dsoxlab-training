@@ -2,8 +2,8 @@
 
 The lesson runs, lists, stops and removes. This course shows what surprises in
 the first days: a name already taken, a container that stops at once, what a
-stop keeps, what a removal takes away, and a list that does not show
-everything.
+stop keeps, what a removal takes away, a list that does not show
+everything, and a container kept from taking the whole machine.
 
 You work on `essai-*` containers. The challenge uses `premier`, `vitrine` and
 `rebut`: do not touch them during the course.
@@ -33,7 +33,7 @@ docker version --format '{{.Server.Version}}'
 ```
 
 The outputs of this course come from a Docker 29.9.2 on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
+November 2026, and on 2 December 2026 for exercise 6. Addresses and identifiers will differ on your side.
 
 ## 🪪 Exercise 1: a name already taken
 
@@ -174,6 +174,35 @@ jamais lances : essai-jamais
 `docker ps` only shows what runs. `-a` adds the finished ones and those that
 never started. Filters avoid removing by eye: first look at what the filter
 returns, then pass it to `docker rm`.
+
+## 📏 Exercise 6: a container that does not take the whole machine
+
+Run a container limited to 64 MiB of memory and a quarter of a CPU, read its
+limits back, change one, then run a program that goes over its memory:
+
+```bash
+docker run -d --init --name essai-limites --memory 64m --cpus 0.25 "$IMAGE" sleep 600 > /dev/null
+docker inspect essai-limites --format '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}'
+docker update --memory 128m --memory-swap 128m essai-limites > /dev/null
+docker inspect essai-limites --format '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}'
+docker stop --timeout 1 essai-limites > /dev/null && docker rm essai-limites > /dev/null
+docker run --name essai-oom --memory 32m --memory-swap 32m "$IMAGE" sh -c 'tail /dev/zero'
+docker inspect essai-oom --format '{{.State.OOMKilled}} {{.State.ExitCode}}'
+docker rm essai-oom > /dev/null
+```
+
+```text
+67108864 250000000
+134217728 250000000
+true 137
+```
+
+The engine keeps memory in bytes (64 × 1,048,576) and CPU in billionths:
+250,000,000 for a quarter. `docker update` changes the memory without
+recreating the container, and the CPU limit does not move. The last program
+reads forever and fills its memory: the kernel kills it. `OOMKilled` is `true`
+and code 137 confirms it. That code alone is not enough: a `docker kill` gives
+it too.
 
 ## 🧹 Cleanup
 

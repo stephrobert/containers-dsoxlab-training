@@ -1,0 +1,45 @@
+# Lab images-compiler-en-croise-multi-architecture. Les champs marqués REQUIS sont exigés par le validator : sans eux,
+# le lab est refusé, ou pire, disparaît du catalogue sans un mot.
+id: images-compiler-en-croise-multi-architecture  # REQUIS
+title: "Cross-compile an image for amd64 and arm64 without emulation"
+level: c2                     # REQUIS
+description: "Fix a Dockerfile whose arm64 variant ships an amd64 binary: compile once on the build machine for each target with TARGETOS and TARGETARCH, publish the index to a local registry, and prove each binary's architecture without QEMU."
+skills:                       # REQUIS, non vide
+  - docker
+  - buildx
+  - multi-platform
+distros:                      # REQUIS, non vide
+  - debian13
+doc_url: https://www.stephane-robert.info/en/docs/docker/build-an-image-for-several-architectures/#practice
+lab_type: lab
+estimated_time: 30m
+runtime:
+  type: vm
+  targets:                    # REQUIS pour vm, non vide
+    - name: cible
+      host: docker.lab          # doit exister dans meta.yml: infra.hosts[]
+  default: cible
+validation:
+  functional: true
+  security: false
+  persistence_after_reboot: false
+criteria:
+  - id: index-deux-plateformes
+    label: "The published index carries exactly linux/amd64 and linux/arm64"
+    tests:
+      - test_l_index_porte_amd64_et_arm64
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/multi-architecture/
+  - id: binaire-de-la-bonne-architecture
+    label: "Each variant carries a binary of its own architecture, built from the current program"
+    tests:
+      - test_chaque_binaire_est_de_son_architecture
+      - test_la_variante_amd64_s_execute
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/multi-architecture/
+  - id: compilation-croisee
+    label: "The image rebuilds for both platforms with no emulator"
+    tests:
+      - test_reconstruit_en_croise_sans_emulation
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/multi-architecture/

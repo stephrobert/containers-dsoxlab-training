@@ -1,0 +1,38 @@
+---
+# Joué par `dsoxlab clean` et `dsoxlab reset` : il défait ce que setup.yaml a
+# posé, et ce que les jobs ont pu laisser, pour que le lab se rejoue à l'identique.
+- name: Défaire le lab ci-tester-une-stack-compose
+  hosts: lab_target
+  become: true
+  tasks:
+    - name: Retirer les projets Compose relais-ci, leurs images et l'image de base tirée par le lab
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if ! command -v docker >/dev/null 2>&1; then exit 0; fi
+          projets=$( { docker ps -a --format '{{ "{{" }}.Label "com.docker.compose.project"{{ "}}" }}';
+                       docker network ls --format '{{ "{{" }}.Label "com.docker.compose.project"{{ "}}" }}';
+                       docker volume ls --format '{{ "{{" }}.Label "com.docker.compose.project"{{ "}}" }}'; } \
+                     | grep '^relais-ci' | sort -u || true)
+          for projet in $projets; do
+            docker compose -p "$projet" down --volumes --remove-orphans >/dev/null 2>&1 || true
+          done
+          # Par nom, jamais par ID : un ID partagé emporterait d'autres références.
+          for ref in $(docker image ls relais --format '{{ "{{" }}.Repository{{ "}}" }}:{{ "{{" }}.Tag{{ "}}" }}' | grep -v ':<none>$' || true); do
+            docker image rm "$ref" >/dev/null 2>&1 || true
+          done
+          if test -f /root/.lab-ci-relais-images; then
+            while read -r image; do
+              if docker image inspect "$image" >/dev/null 2>&1; then docker image rm "$image" >/dev/null; fi
+            done < /root/.lab-ci-relais-images
+          fi
+      changed_when: false
+
+    - name: Retirer l'atelier, le suivi et la mission
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /opt/lab-ci-relais
+        - /root/.lab-ci-relais-images
+        - /opt/MISSION.md

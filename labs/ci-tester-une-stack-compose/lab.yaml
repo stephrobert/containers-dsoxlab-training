@@ -1,0 +1,46 @@
+# Lab ci-tester-une-stack-compose. Les champs marqués REQUIS sont exigés par le validator : sans eux,
+# le lab est refusé, ou pire, disparaît du catalogue sans un mot.
+id: ci-tester-une-stack-compose  # REQUIS
+title: "Make a CI job really test a Compose stack"
+level: c6                     # REQUIS
+description: "Fix the CI script of a two-service Compose stack: refuse an uncommitted tree, wait for the services to be healthy before the tests, give each run its own project name, return the test's code and clean up on every exit."
+skills:                       # REQUIS, non vide
+  - docker
+  - compose
+  - ci
+distros:                      # REQUIS, non vide
+  - debian13
+doc_url: https://www.stephane-robert.info/en/docs/docker/automate-build-tests-and-publication-of-an-image/#practice
+lab_type: lab
+estimated_time: 30m
+runtime:
+  type: vm
+  targets:                    # REQUIS pour vm, non vide
+    - name: cible
+      host: docker.lab          # doit exister dans meta.yml: infra.hosts[]
+  default: cible
+validation:
+  functional: true
+  security: false
+  persistence_after_reboot: false
+criteria:
+  - id: teste-le-commit
+    label: "On a clean commit, the job waits for health and tests the committed value"
+    tests:
+      - test_un_commit_sain_passe_et_teste_sa_valeur
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurisation/cicd-images/
+  - id: code-du-test
+    label: "The job returns the test's code, and refuses an uncommitted tree with code 2"
+    tests:
+      - test_un_test_qui_echoue_fait_echouer_le_job
+      - test_un_arbre_modifie_est_refuse
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurisation/cicd-images/
+  - id: jobs-isoles-et-nettoyes
+    label: "Two simultaneous jobs do not collide, and nothing is left on the engine"
+    tests:
+      - test_deux_jobs_simultanes_passent
+      - test_rien_ne_reste_apres_les_jobs
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurisation/cicd-images/
