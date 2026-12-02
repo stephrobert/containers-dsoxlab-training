@@ -1,0 +1,59 @@
+---
+# Joué par `dsoxlab clean` et `dsoxlab reset` : il défait ce que setup.yaml a
+# posé, pour que le lab se rejoue à l'identique. Il ne réenregistre pas QEMU :
+# les labs qui en ont besoin l'enregistrent dans leur propre setup.
+- name: Défaire le lab images-compiler-en-croise-multi-architecture
+  hosts: lab_target
+  become: true
+  tasks:
+    - name: Retirer les builders du lab, enregistrés au nom de l'apprenant
+      become_user: "{{ ansible_user | default('ansible') }}"
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if ! command -v docker >/dev/null 2>&1; then exit 0; fi
+          for nom in dsoxlab-croise dsoxlab-croise-controle; do
+            if docker buildx inspect "$nom" >/dev/null 2>&1; then
+              docker buildx use default
+              docker buildx rm "$nom"
+            fi
+          done
+      changed_when: false
+
+    - name: Retirer seulement les images du lab
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if ! command -v docker >/dev/null 2>&1; then exit 0; fi
+          if docker container inspect dsoxlab-croise-registre >/dev/null 2>&1; then
+            docker rm -f dsoxlab-croise-registre >/dev/null
+          fi
+          # Par nom, jamais par ID : un ID partagé emporterait les autres références,
+          # dont une image de base épinglée.
+          for ref in $(docker image ls --filter 'reference=127.0.0.1:15322/*' \
+              --format '{{ "{{" }}.Repository{{ "}}" }}:{{ "{{" }}.Tag{{ "}}" }}' | grep -v ':<none>$' | sort -u); do
+            docker image rm "$ref" >/dev/null 2>&1 || true
+          done
+          for ref in $(docker image ls --digests --filter 'reference=127.0.0.1:15322/*' \
+              --format '{{ "{{" }}.Repository{{ "}}" }}@{{ "{{" }}.Digest{{ "}}" }}' | grep -v '@<none>$' | sort -u); do
+            docker image rm "$ref" >/dev/null 2>&1 || true
+          done
+          images=$(docker image ls -aq --filter label=dsoxlab.lab=images-compiler-en-croise-multi-architecture)
+          if test -n "$images"; then docker image rm -f $images; fi
+          # Les images épinglées que le lab a tirées lui-même, et elles seules.
+          if test -f /root/.lab-croise-images; then
+            while read -r image; do
+              if docker image inspect "$image" >/dev/null 2>&1; then docker image rm "$image"; fi
+            done < /root/.lab-croise-images
+          fi
+      changed_when: false
+
+    - name: Retirer l'atelier, l'état et la mission
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /opt/lab-croise
+        - /root/.lab-croise.json
+        - /root/.lab-croise-images
+        - /opt/MISSION.md

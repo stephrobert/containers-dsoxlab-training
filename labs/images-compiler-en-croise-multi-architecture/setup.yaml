@@ -1,0 +1,159 @@
+---
+# Joué par `dsoxlab run` avant d'ouvrir la session : il pose la situation que
+# le scénario décrit. Le Dockerfile de départ garde FROM --platform=$BUILDPLATFORM
+# sans passer la cible à `go build` : la variante arm64 porte un binaire amd64.
+#
+# L'émulation arm64 est RETIRÉE du noyau : sans elle, tout RUN exécuté sous la
+# plateforme arm64 échoue en `exec format error`, et seule la compilation croisée
+# construit les deux variantes. Les labs qui ont besoin de QEMU l'enregistrent
+# eux-mêmes dans leur setup.
+- name: Préparer le lab images-compiler-en-croise-multi-architecture
+  hosts: lab_target
+  become: true
+  vars:
+    atelier: /opt/lab-croise
+    apprenant: "{{ ansible_user | default('ansible') }}"
+    image_registre: registry:3.1.2@sha256:d4032d4cc323c1731c707931ecada07a53076eac38e3b61ae57533f170f2c6c3
+    image_go: golang:1.27-alpine@sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb
+  tasks:
+    - name: Installer Docker, Buildx, file et Python
+      ansible.builtin.apt:
+        name: [docker-ce, docker-buildx-plugin, file, python3, iproute2]
+        state: present
+        update_cache: true
+
+    - name: Démarrer Docker
+      ansible.builtin.systemd_service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Autoriser le compte apprenant
+      ansible.builtin.user:
+        name: "{{ apprenant }}"
+        groups: docker
+        append: true
+
+    - name: Retirer l'émulation arm64 du noyau, si elle est enregistrée
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if test -e /proc/sys/fs/binfmt_misc/qemu-aarch64; then
+            echo -1 > /proc/sys/fs/binfmt_misc/qemu-aarch64
+            echo retiree
+          fi
+      register: emulation
+      changed_when: "'retiree' in emulation.stdout"
+
+    - name: Exiger que le port du registre soit libre, ou déjà le nôtre
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if docker container inspect dsoxlab-croise-registre >/dev/null 2>&1; then exit 0; fi
+          test -z "$(ss -H -ltn 'sport = :15322')" || {
+            echo "Le port 15322 est pris : ce lab n'arrête pas un autre service." >&2
+            exit 1
+          }
+      changed_when: false
+
+    - name: Lire l'état du lab, s'il existe déjà
+      ansible.builtin.slurp:
+        src: /root/.lab-croise.json
+      register: etat_lu
+      failed_when: false
+
+    - name: Garder le mot déjà tiré, ou en tirer un
+      ansible.builtin.set_fact:
+        mot: >-
+          {{ (etat_lu.content | b64decode | from_json).mot
+             if etat_lu.content is defined
+             else 'mot-' ~ lookup('ansible.builtin.password', '/dev/null', length=12, chars=['ascii_lowercase', 'digits']) }}
+
+    - name: Poser l'état du lab
+      ansible.builtin.copy:
+        dest: /root/.lab-croise.json
+        content: "{{ {'mot': mot} | to_json }}"
+        mode: "0600"
+
+    - name: Créer l'atelier
+      ansible.builtin.file:
+        path: "{{ atelier }}/appli"
+        state: directory
+        owner: "{{ apprenant }}"
+        mode: "0755"
+
+    - name: Poser le module Go
+      ansible.builtin.copy:
+        src: fixtures/go.mod
+        dest: "{{ atelier }}/appli/go.mod"
+        owner: "{{ apprenant }}"
+        mode: "0644"
+
+    - name: Poser le programme, avec le mot tiré
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.file', 'fixtures/main.go') | replace('MOT_A_REMPLACER', mot) }}\n"
+        dest: "{{ atelier }}/appli/main.go"
+        owner: "{{ apprenant }}"
+        mode: "0644"
+
+    - name: Déposer le Dockerfile de départ, qui compile pour la seule machine
+      ansible.builtin.copy:
+        dest: "{{ atelier }}/appli/Dockerfile"
+        owner: "{{ apprenant }}"
+        mode: "0644"
+        content: |
+          # syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
+          FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb AS build
+          WORKDIR /src
+          COPY go.mod main.go ./
+          RUN CGO_ENABLED=0 go build -o /out/app .
+
+          FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+          LABEL dsoxlab.lab="images-compiler-en-croise-multi-architecture"
+          COPY --from=build /out/app /app
+          ENTRYPOINT ["/app"]
+
+    - name: Noter quelles images épinglées étaient déjà là, pour ne pas les retirer au nettoyage
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if test -e /root/.lab-croise-images; then exit 0; fi
+          for image in '{{ image_registre }}' '{{ image_go }}'; do
+            if ! docker image inspect "$image" >/dev/null 2>&1; then
+              echo "$image" >> /root/.lab-croise-images.tmp
+            fi
+          done
+          touch /root/.lab-croise-images.tmp
+          mv /root/.lab-croise-images.tmp /root/.lab-croise-images
+      changed_when: false
+
+    - name: Lancer le registre du lab, sur la seule boucle locale
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if docker container inspect dsoxlab-croise-registre >/dev/null 2>&1; then
+            docker start dsoxlab-croise-registre >/dev/null
+            exit 0
+          fi
+          docker run -d --name dsoxlab-croise-registre \
+            --label dsoxlab.lab=images-compiler-en-croise-multi-architecture \
+            -p 127.0.0.1:15322:5000 \
+            '{{ image_registre }}' >/dev/null
+          echo lance
+      register: registre
+      changed_when: "'lance' in registre.stdout"
+
+    - name: Attendre que le registre réponde
+      ansible.builtin.uri:
+        url: http://127.0.0.1:15322/v2/
+        status_code: 200
+      register: reponse
+      retries: 20
+      delay: 1
+      until: reponse.status == 200
+
+    - name: Déposer la mission
+      ansible.builtin.copy:
+        src: "challenge/README{{ '.fr' if lookup('env', 'DSOXLAB_LANG') == 'fr' else '' }}.md"
+        dest: /opt/MISSION.md
+        mode: "0644"

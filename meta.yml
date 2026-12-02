@@ -222,6 +222,7 @@ sections:
       - buildkit-cache-monte
       - buildkit-cloner-par-l-agent-ssh
       - buildkit-secret-de-build
+      - images-compiler-en-croise-multi-architecture
       - images-multi-architecture
       - epreuve-livrer-une-premiere-image
 
