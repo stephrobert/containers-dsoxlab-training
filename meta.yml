@@ -317,6 +317,7 @@ sections:
       promotion, and a complete chain to take over without being told the
       topic.
     labs:
+      - ci-tester-une-stack-compose
       - compose-dans-une-ci
       - image-scan-de-vulnerabilites
       - images-signature-identite
