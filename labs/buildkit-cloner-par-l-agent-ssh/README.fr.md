@@ -36,13 +36,16 @@ echo "$HOTE"
 ```
 
 ```text
-À RELEVER
+10.10.120.11
 ```
 
 `HOTE` est l'adresse de la VM sur le réseau du lab. Le build la recevra pour
 joindre le serveur Git, qui publie son port sur la VM.
 
-À RELEVER : date du relevé, version de Docker Engine et de Buildx.
+Les sorties de ce cours ont été relevées sur cette machine le 2 décembre
+2026, avec Docker Engine 29.9.2 et Buildx 0.38.1. L'adresse de la VM, les
+empreintes des clés et les identifiants d'images changent d'un lancement à
+l'autre.
 
 ## 🔑 Exercice 1 : charger une clé dans un agent, et lancer un serveur qui n'accepte qu'elle
 
@@ -58,7 +61,9 @@ ssh-add -l
 ```
 
 ```text
-À RELEVER
+Agent pid 4336
+Identity added: cle-essai (essai-agent)
+256 SHA256:pBHUvj8QtT0qnHM2eZubs/1k20lORTKf1ddBtHokU28 essai-agent (ED25519)
 ```
 
 `ssh-add -l` liste l'empreinte de la clé, suivie de son commentaire
@@ -82,7 +87,8 @@ docker logs essai-git 2>&1 | grep 'Server listening'
 ```
 
 ```text
-À RELEVER
+Server listening on 0.0.0.0 port 2297.
+Server listening on :: port 2297.
 ```
 
 Le journal du serveur dit que `sshd` écoute sur le port 2297.
@@ -106,7 +112,8 @@ docker build --no-cache --progress=plain --ssh default \
 ```
 
 ```text
-À RELEVER
+#6 0.243 256 SHA256:pBHUvj8QtT0qnHM2eZubs/1k20lORTKf1ddBtHokU28 essai-agent (ED25519)
+#7 0.193 socket=absente
 ```
 
 La première ligne vient de l'étape qui monte l'agent : elle voit la clé
@@ -138,7 +145,8 @@ docker build --progress=plain --ssh default --build-arg ALPINE="$ALPINE" \
 ```
 
 ```text
-À RELEVER
+#10 0.198 Host key verification failed.
+#10 0.198 fatal: Could not read from remote repository.
 ```
 
 L'agent a bien été transmis, mais SSH refuse de se connecter à un serveur
@@ -156,7 +164,8 @@ docker exec essai-git ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
 ```text
-À RELEVER
+256 SHA256:AUYmA0KIxxwUwU7zvPA8SA7VTS9y6D4XB1VMlX6Lhws [10.10.120.11]:2297 (ED25519)
+256 SHA256:AUYmA0KIxxwUwU7zvPA8SA7VTS9y6D4XB1VMlX6Lhws root@c9846dabadf1 (ED25519)
 ```
 
 Les deux empreintes `SHA256:` sont identiques : la ligne relevée par
@@ -170,7 +179,7 @@ docker run --rm essai-agent:clone
 ```
 
 ```text
-À RELEVER
+bibliotheque-2.4
 ```
 
 Le clone a réussi, signé par l'agent, et l'image affiche le contenu de
@@ -198,7 +207,9 @@ docker image inspect essai-agent:clone --format '{{json .Config.Env}}'
 ```
 
 ```text
-À RELEVER
+blobs=10 occurrences=0
+0
+["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 ```
 
 Aucune occurrence de la clé dans les blobs, aucune trace du commentaire
@@ -218,7 +229,8 @@ docker build --no-cache --progress=plain --build-arg ALPINE="$ALPINE" \
 ```
 
 ```text
-À RELEVER
+#10 ERROR: unset ssh forward key default
+ERROR: failed to build: failed to solve: unset ssh forward key default
 ```
 
 BuildKit refuse de lancer l'étape et nomme ce qui manque : la clé
@@ -233,7 +245,8 @@ docker build --progress=plain --build-arg ALPINE="$ALPINE" \
 ```
 
 ```text
-À RELEVER
+#9 CACHED
+#10 CACHED
 ```
 
 Le build réussit sans agent : l'étape du clone sort `CACHED`, du build réussi
@@ -262,7 +275,14 @@ cd ~ && rmdir ~/essai-agent
 ```
 
 ```text
-À RELEVER
+Agent pid 4336 killed
+essai-git
+Untagged: essai-agent:socket
+Deleted: sha256:5485b031d8c6f2d13a1738deef372ed6c3e1df4482dcf10296460ab40fca0698
+Untagged: essai-agent:clone
+Deleted: sha256:11ce42b07dcbf08b6155eb7dfdada7c7c0802d88288cce85207d4c20ffdea8f7
+Untagged: essai-agent:sans
+Deleted: sha256:d6ec86cfb5758f42fd0c9a17618633e7358717a559f8663a04066696bff348f4
 ```
 
 Revenez sur votre poste, puis contrôlez que le lab est revenu à son état de

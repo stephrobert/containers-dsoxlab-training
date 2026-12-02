@@ -33,7 +33,9 @@ ls /proc/sys/fs/binfmt_misc/
 ```
 
 ```text
-À RELEVER
+python3.13
+register
+status
 ```
 
 Create the trial directory and store the pinned references in variables.
@@ -69,10 +71,13 @@ ls
 ```
 
 ```text
-À RELEVER
+go.mod
+main.go
 ```
 
-À RELEVER : date du relevé, version de Docker Engine et de Buildx.
+The outputs of this course were recorded on this machine on 2 December
+2026, with Docker Engine 29.9.2 and Buildx 0.38.1. The digests change from
+one run to the next.
 
 ## 🚫 Exercise 1: an arm64 binary does not start on an amd64 machine
 
@@ -85,15 +90,17 @@ docker run --rm -q -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src \
   -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 $GO go build -o bonjour-amd64 .
 docker run --rm -q -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src \
   -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=arm64 $GO go build -o bonjour-arm64 .
-file bonjour-amd64 bonjour-arm64
+file bonjour-amd64 bonjour-arm64 | cut -d, -f1-2
 ```
 
 ```text
-À RELEVER
+bonjour-amd64: ELF 64-bit LSB executable, x86-64
+bonjour-arm64: ELF 64-bit LSB executable, ARM aarch64
 ```
 
 `file` reads the ELF header: `x86-64` for the first one, `ARM aarch64` for the
-second one. Run them on the VM:
+second one. `cut -d, -f1-2` only keeps its first two fields, the ones that name
+the format and the architecture. Run them on the VM:
 
 ```bash
 ./bonjour-amd64
@@ -101,7 +108,8 @@ second one. Run them on the VM:
 ```
 
 ```text
-À RELEVER
+GOARCH=amd64 bonjour
+-bash: ./bonjour-arm64: cannot execute binary file: Exec format error
 ```
 
 The kernel refuses the second one with `Exec format error`: it cannot run ARM
@@ -119,7 +127,7 @@ docker info -f '{{json .DriverStatus}}'
 ```
 
 ```text
-À RELEVER
+[["driver-type","io.containerd.snapshotter.v1"]]
 ```
 
 A `docker-container` builder builds several platforms whatever the store. It
@@ -135,7 +143,17 @@ docker buildx inspect essai-croise --bootstrap | grep -E '^(Name|Driver|Platform
 ```
 
 ```text
-À RELEVER
+essai-croise
+#1 [internal] booting buildkit
+#1 pulling image moby/buildkit@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c
+#1 pulling image moby/buildkit@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c 1.0s done
+#1 creating container buildx_buildkit_essai-croise0
+#1 creating container buildx_buildkit_essai-croise0 0.7s done
+#1 DONE 1.7s
+Name:          essai-croise
+Driver:        docker-container
+Name:                  essai-croise0
+Platforms:             linux/amd64, linux/amd64/v2, linux/amd64/v3, linux/386
 ```
 
 The `Platforms` list holds no `arm64` platform: without an emulator, this
@@ -168,11 +186,12 @@ ENTRYPOINT ["/bonjour"]
 EOF
 docker buildx build --builder essai-croise -q -f Dockerfile.piege --target binaire \
   --platform linux/amd64,linux/arm64 --output type=local,dest=piege .
-file piege/linux_amd64/bonjour piege/linux_arm64/bonjour
+file piege/linux_amd64/bonjour piege/linux_arm64/bonjour | cut -d, -f1-2
 ```
 
 ```text
-À RELEVER
+piege/linux_amd64/bonjour: ELF 64-bit LSB executable, x86-64
+piege/linux_arm64/bonjour: ELF 64-bit LSB executable, x86-64
 ```
 
 The build succeeded, and its `linux_arm64` variant ships an `x86-64` binary.
@@ -200,18 +219,21 @@ FROM $ALPINE
 COPY --from=build /out/bonjour /bonjour
 ENTRYPOINT ["/bonjour"]
 EOF
-docker buildx build --builder essai-croise -q --target binaire \
-  --platform linux/amd64,linux/arm64 --output type=local,dest=croise .
-file croise/linux_amd64/bonjour croise/linux_arm64/bonjour
+docker buildx build --builder essai-croise --progress=plain --target binaire \
+  --platform linux/amd64,linux/arm64 --output type=local,dest=croise . 2>&1 \
+  | grep -oE 'linux/amd64->arm64 build [0-9]+/[0-9]+' | sort -u
+file croise/linux_amd64/bonjour croise/linux_arm64/bonjour | cut -d, -f1-2
 ```
 
 ```text
-À RELEVER
+linux/amd64->arm64 build 4/4
+croise/linux_amd64/bonjour: ELF 64-bit LSB executable, x86-64
+croise/linux_arm64/bonjour: ELF 64-bit LSB executable, ARM aarch64
 ```
 
 This time the arm64 variant ships an `ARM aarch64` binary. Both compilations
 ran as `amd64`, with no emulator: the BuildKit log labels the second one
-`[linux/amd64->arm64 build ...]`.
+`linux/amd64->arm64`, the build machine then the target platform.
 
 Now publish the image to a test registry that only listens on the VM. `--push`
 sends the index to the registry, without loading anything locally:
@@ -224,7 +246,34 @@ docker buildx imagetools inspect 127.0.0.1:5056/essai/bonjour:1.0
 ```
 
 ```text
-À RELEVER
+737908cb056dc6e7d6b7e2af7ba177315b246a74193d1dcb0f4ddb7fa554c8cd
+sha256:c7c22247e906a0c73b1b6d9c4de2d79117f58f9289f51f6776e6255440cd6b50
+Name:      127.0.0.1:5056/essai/bonjour:1.0
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:c7c22247e906a0c73b1b6d9c4de2d79117f58f9289f51f6776e6255440cd6b50
+           
+Manifests: 
+  Name:        127.0.0.1:5056/essai/bonjour:1.0@sha256:f068567d5fa881bc37307669883a5ccba25e8f653479816761bd1156dcab7f95
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/amd64
+               
+  Name:        127.0.0.1:5056/essai/bonjour:1.0@sha256:7730264650f87f1179e04408064b7dc151e2942a53c0478d36d2be10435f4da0
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm64
+               
+  Name:        127.0.0.1:5056/essai/bonjour:1.0@sha256:cfbf1f6e5105e0174984c752c13523ccbfcdb3eb9daaef35ec1c3454d07b3d2f
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.digest: sha256:f068567d5fa881bc37307669883a5ccba25e8f653479816761bd1156dcab7f95
+    vnd.docker.reference.type:   attestation-manifest
+               
+  Name:        127.0.0.1:5056/essai/bonjour:1.0@sha256:399290b13a04deeb093520c82060d2b8987baf076b94282159f2ad693190168e
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.digest: sha256:7730264650f87f1179e04408064b7dc151e2942a53c0478d36d2be10435f4da0
+    vnd.docker.reference.type:   attestation-manifest
 ```
 
 The index has four entries: the two variants, and two provenance attestations
@@ -246,11 +295,14 @@ docker pull -q --platform linux/arm64 127.0.0.1:5056/essai/bonjour@$ARM
 ID=$(docker create --platform linux/arm64 127.0.0.1:5056/essai/bonjour@$ARM)
 docker cp -q "$ID:/bonjour" bonjour-publie
 docker rm "$ID"
-file bonjour-publie
+file bonjour-publie | cut -d, -f1-2
 ```
 
 ```text
-À RELEVER
+sha256:7730264650f87f1179e04408064b7dc151e2942a53c0478d36d2be10435f4da0
+127.0.0.1:5056/essai/bonjour@sha256:7730264650f87f1179e04408064b7dc151e2942a53c0478d36d2be10435f4da0
+16a3c3e3a27cb297aaa7c3886ba977c33ee1691f6ba804064b0495c08ff1c2ee
+bonjour-publie: ELF 64-bit LSB executable, ARM aarch64
 ```
 
 The published binary is indeed `ARM aarch64`. Running this variant on the VM,
@@ -261,7 +313,7 @@ docker run --rm --platform linux/arm64 127.0.0.1:5056/essai/bonjour@$ARM
 ```
 
 ```text
-À RELEVER
+exec /bonjour: exec format error
 ```
 
 Without an emulator, the VM can build and check an arm64 image, but not run
@@ -287,7 +339,12 @@ cd ~ && rmdir ~/essai-croise
 ```
 
 ```text
-À RELEVER
+essai-croise removed
+essai-registre
+Untagged: 127.0.0.1:5056/essai/bonjour@sha256:7730264650f87f1179e04408064b7dc151e2942a53c0478d36d2be10435f4da0
+Deleted: sha256:7730264650f87f1179e04408064b7dc151e2942a53c0478d36d2be10435f4da0
+Untagged: golang@sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb
+Deleted: sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb
 ```
 
 Go back to your workstation, then check that the lab is back to its starting

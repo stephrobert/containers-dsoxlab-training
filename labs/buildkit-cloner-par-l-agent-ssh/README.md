@@ -35,13 +35,15 @@ echo "$HOTE"
 ```
 
 ```text
-À RELEVER
+10.10.120.11
 ```
 
 `HOTE` is the address of the VM on the lab network. The build will receive it
 to reach the Git server, which publishes its port on the VM.
 
-À RELEVER : date du relevé, version de Docker Engine et de Buildx.
+The outputs of this course were recorded on this machine on 2 December
+2026, with Docker Engine 29.9.2 and Buildx 0.38.1. The VM address, the key
+fingerprints and the image IDs change from one run to the next.
 
 ## 🔑 Exercise 1: load a key into an agent, and start a server that accepts only that key
 
@@ -57,7 +59,9 @@ ssh-add -l
 ```
 
 ```text
-À RELEVER
+Agent pid 4336
+Identity added: cle-essai (essai-agent)
+256 SHA256:pBHUvj8QtT0qnHM2eZubs/1k20lORTKf1ddBtHokU28 essai-agent (ED25519)
 ```
 
 `ssh-add -l` lists the key fingerprint, followed by its `essai-agent`
@@ -82,7 +86,8 @@ docker logs essai-git 2>&1 | grep 'Server listening'
 ```
 
 ```text
-À RELEVER
+Server listening on 0.0.0.0 port 2297.
+Server listening on :: port 2297.
 ```
 
 The server log says that `sshd` listens on port 2297.
@@ -106,7 +111,8 @@ docker build --no-cache --progress=plain --ssh default \
 ```
 
 ```text
-À RELEVER
+#6 0.243 256 SHA256:pBHUvj8QtT0qnHM2eZubs/1k20lORTKf1ddBtHokU28 essai-agent (ED25519)
+#7 0.193 socket=absente
 ```
 
 The first line comes from the step that mounts the agent: it sees the
@@ -138,7 +144,8 @@ docker build --progress=plain --ssh default --build-arg ALPINE="$ALPINE" \
 ```
 
 ```text
-À RELEVER
+#10 0.198 Host key verification failed.
+#10 0.198 fatal: Could not read from remote repository.
 ```
 
 The agent was handed over, but SSH refuses to connect to a server it does not
@@ -156,7 +163,8 @@ docker exec essai-git ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
 ```text
-À RELEVER
+256 SHA256:AUYmA0KIxxwUwU7zvPA8SA7VTS9y6D4XB1VMlX6Lhws [10.10.120.11]:2297 (ED25519)
+256 SHA256:AUYmA0KIxxwUwU7zvPA8SA7VTS9y6D4XB1VMlX6Lhws root@c9846dabadf1 (ED25519)
 ```
 
 Both `SHA256:` fingerprints are identical: the line read by `ssh-keyscan` is
@@ -170,7 +178,7 @@ docker run --rm essai-agent:clone
 ```
 
 ```text
-À RELEVER
+bibliotheque-2.4
 ```
 
 The clone succeeded, signed by the agent, and the image prints the content of
@@ -198,7 +206,9 @@ docker image inspect essai-agent:clone --format '{{json .Config.Env}}'
 ```
 
 ```text
-À RELEVER
+blobs=10 occurrences=0
+0
+["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 ```
 
 No occurrence of the key in the blobs, no trace of the `essai-agent` comment
@@ -217,7 +227,8 @@ docker build --no-cache --progress=plain --build-arg ALPINE="$ALPINE" \
 ```
 
 ```text
-À RELEVER
+#10 ERROR: unset ssh forward key default
+ERROR: failed to build: failed to solve: unset ssh forward key default
 ```
 
 BuildKit refuses to run the step and names what is missing: the `default`
@@ -233,7 +244,8 @@ docker build --progress=plain --build-arg ALPINE="$ALPINE" \
 ```
 
 ```text
-À RELEVER
+#9 CACHED
+#10 CACHED
 ```
 
 The build succeeds without an agent: the clone step comes out `CACHED`, from
@@ -262,7 +274,14 @@ cd ~ && rmdir ~/essai-agent
 ```
 
 ```text
-À RELEVER
+Agent pid 4336 killed
+essai-git
+Untagged: essai-agent:socket
+Deleted: sha256:5485b031d8c6f2d13a1738deef372ed6c3e1df4482dcf10296460ab40fca0698
+Untagged: essai-agent:clone
+Deleted: sha256:11ce42b07dcbf08b6155eb7dfdada7c7c0802d88288cce85207d4c20ffdea8f7
+Untagged: essai-agent:sans
+Deleted: sha256:d6ec86cfb5758f42fd0c9a17618633e7358717a559f8663a04066696bff348f4
 ```
 
 Go back to your workstation, then check that the lab is back to its starting

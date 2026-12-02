@@ -84,10 +84,13 @@ git add . && git commit -q -m "stack meteo" && git log --oneline
 ```
 
 ```text
-À RELEVER
+37d31be stack meteo
 ```
 
-À RELEVER : date du relevé, version de Docker Engine et de Compose.
+Les sorties de ce cours ont été relevées sur cette machine le 2 décembre
+2026, avec Docker Engine 29.9.2 et Compose 5.6.1. Les commits, les noms de
+conteneurs générés et les identifiants d'images changent d'un lancement à
+l'autre.
 
 ## 🏷️ Exercice 1 : une variable obligatoire arrête Compose
 
@@ -100,7 +103,9 @@ COURT=$(git rev-parse --short=12 HEAD) docker compose config --images
 ```
 
 ```text
-À RELEVER
+error while interpolating services.capteur.image: required variable COURT is missing a value
+error while interpolating services.verif.image: required variable COURT is missing a value
+essai-meteo:37d31be171a2
 ```
 
 Le premier appel échoue avec `required variable COURT is missing a value`. Un
@@ -121,7 +126,22 @@ docker compose -p essai-ci ps --format '{{.Service}} {{.Status}}'
 ```
 
 ```text
-À RELEVER
+ Image essai-meteo:37d31be171a2 Building 
+ Image essai-meteo:37d31be171a2 Built 
+ Network essai-ci_default Creating 
+ Network essai-ci_default Creating 
+ Network essai-ci_default Created 
+ Network essai-ci_default Created 
+ Container essai-ci-capteur-1 Creating 
+ Container essai-ci-capteur-1 Created 
+ Container essai-ci-capteur-1 Starting 
+ Container essai-ci-capteur-1 Started 
+ Container essai-ci-verif-run-0ef37e363b2f Creating 
+ Container essai-ci-verif-run-0ef37e363b2f Created 
+wget: can't connect to remote host (172.18.0.2): Connection refused
+
+CODE=1
+capteur Up Less than a second (health: starting)
 ```
 
 `up --detach` rend la main dès que le conteneur est lancé. Le test part pendant
@@ -138,7 +158,33 @@ docker compose -p essai-ci down --volumes
 ```
 
 ```text
-À RELEVER
+ Container essai-ci-capteur-1 Stopping 
+ Container essai-ci-capteur-1 Stopped 
+ Container essai-ci-capteur-1 Removing 
+ Container essai-ci-capteur-1 Removed 
+ Network essai-ci_default Removing 
+ Network essai-ci_default Removed 
+ Network essai-ci_default Creating 
+ Network essai-ci_default Creating 
+ Network essai-ci_default Created 
+ Network essai-ci_default Created 
+ Container essai-ci-capteur-1 Creating 
+ Container essai-ci-capteur-1 Created 
+ Container essai-ci-capteur-1 Starting 
+ Container essai-ci-capteur-1 Started 
+ Container essai-ci-capteur-1 Waiting 
+ Container essai-ci-capteur-1 Healthy 
+ Container essai-ci-verif-run-29c480fb9779 Creating 
+ Container essai-ci-verif-run-29c480fb9779 Created 
+observe : 21C
+attendu : 21C
+CODE=0
+ Container essai-ci-capteur-1 Stopping 
+ Container essai-ci-capteur-1 Stopped 
+ Container essai-ci-capteur-1 Removing 
+ Container essai-ci-capteur-1 Removed 
+ Network essai-ci_default Removing 
+ Network essai-ci_default Removed 
 ```
 
 Cette fois le test observe `21C` et rend `0`. `--no-deps` évite de redémarrer
@@ -169,7 +215,25 @@ docker ps -a --filter label=com.docker.compose.project=essai-ci --format '{{.Nam
 ```
 
 ```text
-À RELEVER
+ Image essai-meteo:60f81175e329 Building 
+ Image essai-meteo:60f81175e329 Built 
+ Network essai-ci_default Creating 
+ Network essai-ci_default Creating 
+ Network essai-ci_default Created 
+ Network essai-ci_default Created 
+ Container essai-ci-capteur-1 Creating 
+ Container essai-ci-capteur-1 Created 
+ Container essai-ci-capteur-1 Starting 
+ Container essai-ci-capteur-1 Started 
+ Container essai-ci-capteur-1 Waiting 
+ Container essai-ci-capteur-1 Healthy 
+ Container essai-ci-verif-run-3374d264cff1 Creating 
+ Container essai-ci-verif-run-3374d264cff1 Created 
+observe : 21C
+attendu : 25C
+
+CODE=1
+essai-ci-capteur-1 Up 7 seconds (healthy)
 ```
 
 Le job rend `1`, le code du test, et c'est juste. Mais le script s'est arrêté
@@ -198,7 +262,36 @@ docker ps -a --filter label=com.docker.compose.project=essai-ci --format '{{.Nam
 ```
 
 ```text
-À RELEVER
+ Container essai-ci-capteur-1 Stopping 
+ Container essai-ci-capteur-1 Stopped 
+ Container essai-ci-capteur-1 Removing 
+ Container essai-ci-capteur-1 Removed 
+ Network essai-ci_default Removing 
+ Network essai-ci_default Removed 
+ Image essai-meteo:2f55e46785b0 Building 
+ Image essai-meteo:2f55e46785b0 Built 
+ Network essai-ci_default Creating 
+ Network essai-ci_default Creating 
+ Network essai-ci_default Created 
+ Network essai-ci_default Created 
+ Container essai-ci-capteur-1 Creating 
+ Container essai-ci-capteur-1 Created 
+ Container essai-ci-capteur-1 Starting 
+ Container essai-ci-capteur-1 Started 
+ Container essai-ci-capteur-1 Waiting 
+ Container essai-ci-capteur-1 Healthy 
+ Container essai-ci-verif-run-ae5f3e2dcecb Creating 
+ Container essai-ci-verif-run-ae5f3e2dcecb Created 
+observe : 21C
+attendu : 25C
+
+ Container essai-ci-capteur-1 Stopping 
+ Container essai-ci-capteur-1 Stopped 
+ Container essai-ci-capteur-1 Removing 
+ Container essai-ci-capteur-1 Removed 
+ Network essai-ci_default Removing 
+ Network essai-ci_default Removed 
+CODE=1
 ```
 
 Le code reste `1`, et la dernière commande ne liste plus rien : le `trap` a
@@ -237,7 +330,10 @@ git checkout -- capteur/temperature.txt
 ```
 
 ```text
-À RELEVER
+job.sh : arbre modifie, commitez ou annulez
+ M capteur/temperature.txt
+CODE=2
+CODE=0
 ```
 
 Avec la modification, le job s'arrête avec le code `2` et nomme le fichier,
@@ -257,7 +353,8 @@ wait
 ```
 
 ```text
-À RELEVER
+job-b CODE=0
+job-a CODE=1
 ```
 
 Les deux jobs partagent le même projet Compose : l'un démarre ou retire les
@@ -292,7 +389,9 @@ docker ps -a --format '{{.Names}}' | grep -c essai-ci
 ```
 
 ```text
-À RELEVER
+job-a CODE=0
+job-b CODE=0
+0
 ```
 
 Les deux jobs rendent `0`, et aucun conteneur `essai-ci` ne reste. `$$` n'est
@@ -321,7 +420,17 @@ docker image ls essai-meteo --format '{{.Repository}}:{{.Tag}}' | wc -l
 ```
 
 ```text
-À RELEVER
+Untagged: essai-meteo:2f55e46785b0
+Deleted: sha256:de2b8c6a21898d47de1ebdcca309db04b4f380b194f7c21727d862591ded6bd5
+Untagged: essai-meteo:60f81175e329
+Deleted: sha256:5d69a9a84edbd4a3844862a1b588da26cde0e73ed725a6b202d156bc5773deed
+Untagged: essai-meteo:776a7258a062
+Deleted: sha256:d0fca420aa3dba3b4b3cb7dcecf9c402fb8f9d5c42d404538624789cbbf22e14
+Untagged: essai-meteo:37d31be171a2
+Deleted: sha256:99acae300040f27df2bd61e184582e95b4ae16db89f32d105654da8b51dcd5ea
+Untagged: essai-meteo:c9c36b3db6f8
+Deleted: sha256:aa97fa5f8554a50cce15348f1df107d1f17e386971c01ebce1ea13ae404191a4
+0
 ```
 
 Revenez sur votre poste, puis contrôlez que le lab est revenu à son état de
