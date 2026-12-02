@@ -6,7 +6,7 @@ pas, l'hôte qui entre quand même, la passerelle qui répond, les noms
 extérieurs, et deux conteneurs qui partagent un même réseau.
 
 Vous travaillez sur le réseau `essai-clos` et des conteneurs `essai-*`. Le
-challenge porte sur `coffre`, `dehors`, `atelier-a` et `atelier-b` : n'y
+challenge porte sur `dehors`, `trieur`, `stock`, `calcul` et `guichet` : n'y
 touchez pas pendant le cours.
 
 Page associée : [Isoler un conteneur du réseau : none ou réseau interne](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/reseau-interne/).
@@ -107,12 +107,15 @@ la faille à connaître.
 ## 🔤 Exercice 4 : les noms extérieurs, et le refus de none
 
 Demandez un nom public, puis essayez de brancher un conteneur `none` sur ce
-réseau :
+réseau, d'abord directement, puis après l'avoir retiré de `none` :
 
 ```bash
 docker exec essai-dedans nslookup example.org 2>&1 | grep -o 'SERVFAIL'
 docker run -d --name essai-nu --network none "$IMAGE" sleep 600 > /dev/null
 docker network connect essai-clos essai-nu; echo "code: $?"
+docker network disconnect none essai-nu
+docker network connect essai-clos essai-nu; echo "code: $?"
+docker exec essai-nu ip -o link | awk -F': ' '{print $2}' | cut -d@ -f1
 ```
 
 ```text
@@ -120,10 +123,15 @@ SERVFAIL
 SERVFAIL
 Error response from daemon: container cannot be connected to multiple networks with one of the networks in private (none) mode
 code: 1
+code: 0
+lo
+eth0
 ```
 
-Les noms extérieurs ne se résolvent pas non plus. Et un conteneur lancé sans
-réseau ne peut pas en recevoir un ensuite : il faut le recréer.
+Les noms extérieurs ne se résolvent pas non plus. Le premier `connect` est
+refusé : `none` ne se combine avec aucun autre réseau. Une fois le conteneur
+retiré de `none`, le même `connect` passe, et `eth0` apparaît à côté de `lo`.
+Le conteneur n'a pas été recréé : son réseau a changé pendant qu'il tournait.
 
 ## 👥 Exercice 5 : deux conteneurs, un seul réseau
 
@@ -142,8 +150,8 @@ conflicting options: port publishing and the container type network mode
 ```
 
 Les deux partagent la même adresse et le même `127.0.0.1`. Le second ne peut
-pas publier de port : le réseau appartient au premier. Ce montage donne un
-outil de diagnostic à un conteneur confiné sans toucher à son réseau.
+pas publier de port : le réseau appartient au premier. Ce partage de réseau
+donne un outil de diagnostic à un conteneur confiné sans toucher à son réseau.
 
 ## 🧹 Nettoyage
 
@@ -173,16 +181,16 @@ dsoxlab check reseau-interne
 ```text
 ╭──── Résultat : reseau-interne ────╮
 │  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
+│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests  │
 ╰───────────────────────────────────╯
 ```
 
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
+0 sur 5 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : un conteneur sans réseau, et deux autres qui se
-parlent sans jamais sortir.
+À vous, seul cette fois : isoler quatre conteneurs qui tournent, sans en recréer
+aucun.
 
 ```bash
 dsoxlab run reseau-interne

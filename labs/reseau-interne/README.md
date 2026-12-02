@@ -6,8 +6,8 @@ that does not open, the host that gets in anyway, the gateway that answers,
 outside names, and two containers that share one network.
 
 You work on the `essai-clos` network and `essai-*` containers. The challenge
-uses `coffre`, `dehors`, `atelier-a` and `atelier-b`: do not touch them during
-the course.
+uses `dehors`, `trieur`, `stock`, `calcul` and `guichet`: do not touch them
+during the course.
 
 Related page: [Isolating a container from the network: none or an internal network](https://www.stephane-robert.info/en/docs/docker/isolate-a-container-from-the-network/).
 
@@ -107,12 +107,16 @@ is the gap to know.
 
 ## 🔤 Exercise 4: outside names, and the refusal of none
 
-Ask for a public name, then try to plug a `none` container into this network:
+Ask for a public name, then try to plug a `none` container into this network,
+first directly, then after removing it from `none`:
 
 ```bash
 docker exec essai-dedans nslookup example.org 2>&1 | grep -o 'SERVFAIL'
 docker run -d --name essai-nu --network none "$IMAGE" sleep 600 > /dev/null
 docker network connect essai-clos essai-nu; echo "code: $?"
+docker network disconnect none essai-nu
+docker network connect essai-clos essai-nu; echo "code: $?"
+docker exec essai-nu ip -o link | awk -F': ' '{print $2}' | cut -d@ -f1
 ```
 
 ```text
@@ -120,10 +124,15 @@ SERVFAIL
 SERVFAIL
 Error response from daemon: container cannot be connected to multiple networks with one of the networks in private (none) mode
 code: 1
+code: 0
+lo
+eth0
 ```
 
-Outside names do not resolve either. And a container started without a network
-cannot be given one afterwards: it must be recreated.
+Outside names do not resolve either. The first `connect` is refused: `none`
+does not combine with any other network. Once the container is removed from
+`none`, the same `connect` succeeds, and `eth0` appears next to `lo`. The
+container was not recreated: its network changed while it was running.
 
 ## 👥 Exercise 5: two containers, a single network
 
@@ -142,8 +151,8 @@ conflicting options: port publishing and the container type network mode
 ```
 
 Both share the same address and the same `127.0.0.1`. The second cannot publish
-a port: the network belongs to the first. This setup gives a diagnostic tool to
-a confined container without touching its network.
+a port: the network belongs to the first. This network sharing gives a
+diagnostic tool to a confined container without touching its network.
 
 ## 🧹 Cleanup
 
@@ -172,16 +181,16 @@ dsoxlab check reseau-interne
 ```text
 ╭───── Result: reseau-interne ──────╮
 │  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
+│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests  │
 ╰───────────────────────────────────╯
 ```
 
-0 out of 4: that is the expected result. The challenge is ready.
+0 out of 5: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: one container without a network, and two
-others that talk to each other without ever getting out.
+Your turn, on your own this time: isolate four running containers without
+recreating any of them.
 
 ```bash
 dsoxlab run reseau-interne

@@ -3,7 +3,7 @@
 id: reseau-interne                      # REQUIS
 title: "Two isolations that are not alike"            # REQUIS
 level: c3                     # REQUIS
-description: "Obtain both isolations on one machine: a container with no network at all, and a confined network whose members talk to each other by name but never get out."
+description: "Obtain both isolations on one machine: a container with no network at all, and a confined network whose members talk to each other by name but never get out. The challenge applies them to running containers, without recreating them."
 skills:                       # REQUIS, non vide
   - docker
   - reseau

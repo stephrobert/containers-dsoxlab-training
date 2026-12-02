@@ -7,9 +7,12 @@
 # conteneurs dérivent non plus. Les conteneurs partent donc en premier, le
 # réseau et l'image ensuite.
 #
-# LE RÉSEAU `confine` EST RETIRÉ même si c'est l'apprenant qui l'a créé : sans
-# cela, deux contrôles sur quatre seraient vrais au passage suivant avant tout
+# LE RÉSEAU `quarantaine` EST RETIRÉ même si c'est l'apprenant qui l'a créé :
+# sans cela, le troisième contrôle serait vrai au passage suivant avant tout
 # travail.
+#
+# L'IMAGE DE BASE PART EN DERNIER, après l'image construite dessus : retirée
+# avant, elle ne perdait que son tag, et ses couches restaient sur la machine.
 - name: Défaire le lab reseau-interne
   hosts: lab_target
   become: true
@@ -18,8 +21,31 @@
       alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
     tag_local: lab-isolation:1.0
     atelier: /opt/lab-isolation
-    reseau_demande: confine
+    reseau_demande: quarantaine
+    releve: /var/lib/dsoxlab/reseau-interne
   tasks:
+    - name: Retirer les conteneurs, AVANT le réseau et l'image
+      ansible.builtin.shell:
+        cmd: >-
+          docker rm -f dehors trieur stock calcul guichet
+          coffre atelier-a atelier-b 2>/dev/null || true
+      changed_when: false
+
+    - name: Retirer le réseau du lab, maintenant qu'il n'a plus de membre
+      ansible.builtin.shell:
+        cmd: docker network rm {{ reseau_demande }} confine 2>/dev/null || true
+      changed_when: false
+
+    - name: Retirer l'image de service, construite sur l'image de base
+      ansible.builtin.shell:
+        cmd: docker rmi -f {{ tag_local }} 2>/dev/null || true
+      changed_when: false
+
+    - name: Retirer les couches orphelines et le cache de construction
+      ansible.builtin.shell:
+        cmd: docker image prune -f && docker builder prune -f || true
+      changed_when: false
+
     - name: Rendre le socle public, et seulement si ce lab l'a tire
       # Voir la tache jumelle du setup : sans ce test, le lab retire une image
       # que d'autres partagent, ou laisse celle qu'il a tiree.
@@ -32,30 +58,11 @@
         fi
       changed_when: false
 
-    - name: Retirer les quatre conteneurs, AVANT le réseau et l'image
-      ansible.builtin.shell:
-        cmd: docker rm -f dehors coffre atelier-a atelier-b 2>/dev/null || true
-      changed_when: false
-
-    - name: Retirer le réseau du lab, maintenant qu'il n'a plus de membre
-      ansible.builtin.shell:
-        cmd: docker network rm {{ reseau_demande }} 2>/dev/null || true
-      changed_when: false
-
-    - name: Retirer l'image de service, puis l'image de base par son digest
-      ansible.builtin.shell:
-        cmd: docker rmi -f {{ tag_local }} 2>/dev/null || true
-      changed_when: false
-
-    - name: Retirer les couches orphelines et le cache de construction
-      ansible.builtin.shell:
-        cmd: docker image prune -f && docker builder prune -f || true
-      changed_when: false
-
-    - name: Retirer le répertoire de construction et l'énoncé
+    - name: Retirer le répertoire de construction, le relevé et l'énoncé
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
       loop:
         - "{{ atelier }}"
+        - "{{ releve }}"
         - /opt/MISSION.md

@@ -1,44 +1,38 @@
-"""Tests fonctionnels du lab reseau-interne : quatre contrôles de poids égal.
+"""Tests fonctionnels du lab reseau-interne : cinq contrôles de poids égal.
 
-CE QUE CE LAB PROUVE. Qu'il y a DEUX isolations, qu'on confond parce qu'on les
-appelle toutes les deux « isoler » :
+CE QUE CE LAB PROUVE. Qu'on sait poser trois postures réseau sur des
+conteneurs qui TOURNENT, sans les recréer :
 
-  - `--network none` : aucun réseau du tout. Pas d'interface hors loopback, pas
-    de voisin, rien. Pour un traitement qui n'a besoin de personne.
-  - un réseau `--internal` : les membres se parlent ENTRE EUX, par leur nom, et
-    ne sortent pas. Pour une base que seule son application doit joindre.
+  - `trieur` : plus aucun réseau, comme `--network none`, mais obtenu à chaud ;
+  - `stock` et `calcul` : confinés sur un réseau `--internal`, ils se parlent
+    par leur nom et ne sortent pas ;
+  - `guichet` : relié au réseau interne ET au réseau par défaut, il joint
+    `stock` et sort encore. La leçon montre ce double rattachement comme un
+    piège ; ici, il est voulu.
 
-Les prendre l'une pour l'autre donne soit un service inutilisable, soit un
-service exposé. Le lab fait obtenir les deux, sur la même machine, pour que la
-différence se voie.
+La leçon recrée ses conteneurs avec la bonne option. Ce lab interdit de
+recréer : les identifiants sont relevés au setup, et chaque contrôle les
+compare. Les gestes à transposer sont `docker network connect` et
+`docker network disconnect`.
 
-MESURÉ AVANT D'ÊTRE ÉCRIT, sur docker.lab le 2026-10-30 :
-
-| Posture | interfaces hors loopback | joint le témoin | voisin par son nom |
-| réseau par défaut | 1 | oui | non |
-| `--network none` | 0 | non | sans objet |
-| réseau interne | 1 | non | oui |
-
-Et un détail qui dit tout du mécanisme : un conteneur d'un réseau interne n'a
-AUCUNE route par défaut. L'isolation n'est pas un filtrage posé devant lui,
-c'est l'absence du chemin.
+MESURÉ AVANT D'ÊTRE ÉCRIT, sur docker.lab (Docker 29.9.2) le 2026-12-02 :
+`docker network disconnect bridge` ne laisse que `lo` ; un conteneur relié à
+`bridge` et à un réseau interne joint le témoin et les membres par leur nom.
 
 COMMENT « SORTIR » EST MESURÉ, et c'est une décision. Contre un témoin publié
 sur l'adresse routable de la machine, jamais contre Internet. Un lab qui
 dépendrait d'un accès sortant échouerait sur une machine isolée, et son message
-parlerait d'isolation réussie alors qu'il n'y a pas de réseau du tout : il
-noterait l'inverse de ce qu'il mesure.
+parlerait d'isolation réussie alors qu'il n'y a pas de réseau du tout.
 
-LE TÉMOIN EST PROTÉGÉ. Les contrôles 2 et 4 seraient aussi vrais si `dehors`
-disparaissait : il n'y aurait plus rien à ne pas joindre. Un préalable vérifie
-donc qu'il tourne et qu'il répond depuis l'hôte.
+LE TÉMOIN EST PROTÉGÉ. « Ne joint pas le témoin » serait vrai si `dehors`
+disparaissait. Un préalable vérifie donc qu'il tourne et qu'il répond depuis
+l'hôte.
 
 AUCUNE ADRESSE N'EST ÉCRITE DANS CE FICHIER. L'adresse routable est déduite de
 la route par défaut au moment de la notation.
 
 UNE PRÉCISION SUR L'ÉLÉVATION. `lab_host()` ouvre la machine avec `sudo=true` :
-tout ce qui suit est déjà élevé, et les contrôles mesurent le moteur sans
-dépendre des groupes du compte, ce qui est le sujet d'un autre lab.
+le relevé des identifiants, en 0600, n'est lisible que par root.
 """
 
 from __future__ import annotations
@@ -48,12 +42,14 @@ import pytest
 from conftest import lab_host, message
 
 TEMOIN = "dehors"
-COFFRE = "coffre"
-ATELIER_A = "atelier-a"
-ATELIER_B = "atelier-b"
+TRIEUR = "trieur"
+STOCK = "stock"
+CALCUL = "calcul"
+GUICHET = "guichet"
 PORT_TEMOIN = 18090
-RESEAU_DEMANDE = "confine"
-SOUS_RESEAU_DEMANDE = "172.29.9.0/24"
+RESEAU_DEMANDE = "quarantaine"
+SOUS_RESEAU_DEMANDE = "172.29.19.0/24"
+RELEVE = "/var/lib/dsoxlab/reseau-interne/identifiants"
 
 # L'hôte du `meta.yml`, et le même que `runtime.targets[].host` du lab.yaml.
 TARGET_HOST = "docker.lab"
@@ -129,28 +125,57 @@ def temoin_repond(host, routable) -> str:
     return routable
 
 
-def _tourne(host, nom: str) -> None:
-    """Le préalable de chaque contrôle, dit clairement.
+@pytest.fixture(scope="module")
+def releve(host) -> dict[str, str]:
+    """Les identifiants relevés par le setup, avant tout travail.
 
-    Ce lab fait RECRÉER les conteneurs, puisque `--network` ne se choisit qu'à
-    la création : un nom manquant veut presque toujours dire qu'un conteneur a
-    été détruit et pas relancé.
+    Sans ce relevé, rien ne distinguerait un conteneur isolé à chaud d'un
+    conteneur détruit puis relancé avec `--network none`, qui est la démarche
+    de la leçon et que ce lab écarte.
+    """
+    res = host.run("cat %s", RELEVE)
+    if res.rc != 0:
+        pytest.fail(message(
+            en="the identifier record written by the setup is missing. "
+               "Replay the lab with `dsoxlab reset`.",
+            fr="le relevé des identifiants posé par le setup est absent. "
+               "Rejouez le lab avec `dsoxlab reset`.",
+        ))
+    lignes = (ligne.split() for ligne in res.stdout.splitlines())
+    return {morceaux[0]: morceaux[1] for morceaux in lignes if len(morceaux) == 2}
+
+
+def _le_meme_tourne(host, releve: dict[str, str], nom: str) -> None:
+    """Le préalable de chaque contrôle : le conteneur du setup, en marche.
+
+    Un identifiant différent veut dire que le conteneur a été recréé. C'est
+    la démarche de la leçon, et précisément celle que ce lab interdit.
     """
     res = host.run(
-        "docker container inspect %s --format %s", nom, "{{.State.Status}}"
+        "docker container inspect %s --format %s", nom, "{{.Id}} {{.State.Status}}"
     )
     if res.rc != 0:
         pytest.fail(message(
-            en=f"container `{nom}` does not exist. This lab requires "
-               "recreating containers, because `--network` is only chosen at "
-               "creation: it has to be relaunched under the SAME name, from the "
-               "image the setup built.",
-            fr=f"le conteneur `{nom}` n'existe pas. Ce lab demande de recréer "
-               "des conteneurs, puisque `--network` ne se choisit qu'à la "
-               "création : il faut le relancer sous le MÊME nom, depuis l'image "
-               "que le setup a construite.",
+            en=f"container `{nom}` does not exist. It must not be removed: "
+               "this lab isolates the containers that are running, without "
+               "recreating them. Replay the lab with `dsoxlab reset`.",
+            fr=f"le conteneur `{nom}` n'existe pas. Il ne doit pas être "
+               "supprimé : ce lab isole les conteneurs qui tournent, sans les "
+               "recréer. Rejouez le lab avec `dsoxlab reset`.",
         ))
-    etat = res.stdout.strip()
+    ident, etat = (res.stdout.split() + ["", ""])[:2]
+    if ident != releve.get(nom):
+        pytest.fail(message(
+            en=f"container `{nom}` is not the one the setup started: it has "
+               "been recreated. Here a container's network is changed while it "
+               "runs, with `docker network connect` and `docker network "
+               "disconnect`. Replay the lab with `dsoxlab reset`.",
+            fr=f"le conteneur `{nom}` n'est pas celui que le setup a lancé : "
+               "il a été recréé. Ici, le réseau d'un conteneur se change "
+               "pendant qu'il tourne, avec `docker network connect` et "
+               "`docker network disconnect`. Rejouez le lab avec "
+               "`dsoxlab reset`.",
+        ))
     if etat != "running":
         pytest.fail(message(
             en=f"container `{nom}` is in state `{etat}`, not `running`. A "
@@ -158,6 +183,16 @@ def _tourne(host, nom: str) -> None:
             fr=f"le conteneur `{nom}` est dans l'état `{etat}`, pas `running`. "
                "Un conteneur arrêté n'est pas isolé, il est absent.",
         ))
+
+
+def _reseaux(host, nom: str) -> set[str]:
+    """Les réseaux auxquels un conteneur est rattaché, lus dans le moteur."""
+    res = host.run(
+        "docker container inspect %s --format %s",
+        nom,
+        "{{range $r, $v := .NetworkSettings.Networks}}{{println $r}}{{end}}",
+    )
+    return {ligne.strip() for ligne in res.stdout.splitlines() if ligne.strip()}
 
 
 def _joint(host, depuis: str, adresse: str, port: int) -> bool:
@@ -175,11 +210,7 @@ def _joint(host, depuis: str, adresse: str, port: int) -> bool:
 
 
 def _noms_d_interface(lignes: list[str]) -> str:
-    """Les noms d'interface d'une sortie `ip -o link`, pour un message lisible.
-
-    Un message qui recopierait la sortie brute noierait la seule information
-    utile, qui est le nom de ce qui reste attaché.
-    """
+    """Les noms d'interface d'une sortie `ip -o link`, pour un message lisible."""
     noms = []
     for ligne in lignes:
         morceaux = ligne.split(":")
@@ -188,19 +219,18 @@ def _noms_d_interface(lignes: list[str]) -> str:
     return ", ".join(noms) if noms else "?"
 
 
-def test_le_coffre_n_a_aucune_interface_reseau(host) -> None:
-    """Aucun réseau du tout, et cela se voit de l'intérieur.
+def test_le_trieur_n_a_plus_aucune_interface(host, releve) -> None:
+    """Plus aucun réseau, obtenu sur le conteneur qui tourne.
 
     Le contrôle regarde les interfaces DANS le conteneur, pas ce que le moteur
-    déclare, et c'est volontaire : l'effet compte, pas le chemin. Recréer avec
-    `--network none` est le geste franc, détacher le conteneur de ses réseaux
-    donne le même résultat, et les deux comptent.
+    déclare : après un `disconnect`, `HostConfig.NetworkMode` garde sa valeur
+    de création, alors que l'effet est là.
     """
-    _tourne(host, COFFRE)
-    res = host.run("docker exec %s ip -o link", COFFRE)
+    _le_meme_tourne(host, releve, TRIEUR)
+    res = host.run("docker exec %s ip -o link", TRIEUR)
     assert res.rc == 0, message(
-        en=f"cannot list `{COFFRE}`'s interfaces: {res.stderr.strip()}",
-        fr=f"impossible de lister les interfaces de `{COFFRE}` : "
+        en=f"cannot list `{TRIEUR}`'s interfaces: {res.stderr.strip()}",
+        fr=f"impossible de lister les interfaces de `{TRIEUR}` : "
            f"{res.stderr.strip()}",
     )
     hors_loopback = [
@@ -209,48 +239,38 @@ def test_le_coffre_n_a_aucune_interface_reseau(host) -> None:
         if ligne.strip() and ": lo:" not in ligne
     ]
     assert not hors_loopback, message(
-        en=f"`{COFFRE}` still has {len(hors_loopback)} network interface(s) "
+        en=f"`{TRIEUR}` still has {len(hors_loopback)} network interface(s) "
            "besides the loopback:\n"
            f"  {_noms_d_interface(hors_loopback)}\n"
-           "It must have none at all. A container with no network is created "
-           "that way, and the loopback is the only interface it keeps.",
-        fr=f"`{COFFRE}` porte encore {len(hors_loopback)} interface(s) réseau "
+           "Each interface comes from a network the container is attached to. "
+           "Detach it from every network, without recreating it.",
+        fr=f"`{TRIEUR}` porte encore {len(hors_loopback)} interface(s) réseau "
            "en plus du loopback :\n"
            f"  {_noms_d_interface(hors_loopback)}\n"
-           "Il n'en doit avoir aucune. Un conteneur sans réseau se crée ainsi, "
-           "et le loopback est la seule interface qu'il conserve.",
+           "Chaque interface vient d'un réseau auquel le conteneur est "
+           "rattaché. Détachez-le de tous ses réseaux, sans le recréer.",
     )
 
 
-def test_le_coffre_ne_joint_rien(host, temoin_repond) -> None:
-    """La conséquence observable, et elle se mesure, elle ne se déduit pas.
+def test_le_trieur_ne_joint_rien(host, releve, temoin_repond) -> None:
+    """La conséquence observable, mesurée et pas déduite.
 
-    Le contrôle précédent lit la configuration du conteneur ; celui-ci éprouve
-    ce qu'il peut faire. Les deux peuvent diverger, et c'est là tout l'intérêt
-    de les séparer : un conteneur peut avoir perdu son interface et garder un
-    partage de pile réseau avec un autre.
+    Le contrôle précédent lit la configuration ; celui-ci éprouve ce que le
+    conteneur peut faire. Les deux peuvent diverger.
     """
-    _tourne(host, COFFRE)
-    assert not _joint(host, COFFRE, temoin_repond, PORT_TEMOIN), message(
-        en=f"`{COFFRE}` still reaches the witness `{TEMOIN}` at "
+    _le_meme_tourne(host, releve, TRIEUR)
+    assert not _joint(host, TRIEUR, temoin_repond, PORT_TEMOIN), message(
+        en=f"`{TRIEUR}` still reaches the witness `{TEMOIN}` at "
            f"{temoin_repond}:{PORT_TEMOIN}.\n"
-           "A container with no network reaches nothing at all: neither the "
-           "outside, nor the host, nor its former neighbours.",
-        fr=f"`{COFFRE}` joint encore le témoin `{TEMOIN}` en "
+           "A container with no network reaches nothing at all.",
+        fr=f"`{TRIEUR}` joint encore le témoin `{TEMOIN}` en "
            f"{temoin_repond}:{PORT_TEMOIN}.\n"
-           "Un conteneur sans réseau ne joint plus rien du tout : ni "
-           "l'extérieur, ni l'hôte, ni ses anciens voisins.",
+           "Un conteneur sans réseau ne joint plus rien du tout.",
     )
 
 
-def test_le_reseau_confine_existe_et_est_interne(host) -> None:
-    """Un réseau dont on a déclaré qu'il ne sort pas.
-
-    `--internal` n'est pas un filtrage posé devant les conteneurs, c'est
-    l'absence de la route : un membre de ce réseau n'a aucune passerelle. Le
-    sous-réseau est imposé parce qu'un réseau créé sans plan en reçoit un que le
-    moteur choisit, ce qu'on veut éviter en production.
-    """
+def test_la_quarantaine_existe_et_est_interne(host) -> None:
+    """Un réseau dont on a déclaré qu'il ne sort pas, avec un plan imposé."""
     res = host.run("docker network inspect %s --format %s",
                    RESEAU_DEMANDE, "{{.Internal}}")
     assert res.rc == 0, message(
@@ -280,59 +300,68 @@ def test_le_reseau_confine_existe_et_est_interne(host) -> None:
     )
 
 
-def test_l_atelier_se_parle_sans_sortir(host, temoin_repond) -> None:
+def test_stock_et_calcul_se_parlent_sans_sortir(host, releve, temoin_repond) -> None:
     """L'isolation utile : les deux se parlent, et ni l'un ni l'autre ne sort.
 
-    Trois assertions qui ne se séparent pas. Confiner sans que les membres se
-    parlent donnerait un service inutilisable ; les faire se parler sans les
-    confiner ne serait qu'un réseau dédié de plus, ce qui est le lab précédent.
-
-    Et le piège reste celui du réseau dédié : un conteneur peut être sur DEUX
-    réseaux. Être sur le réseau confiné ne suffit pas, il faut aussi avoir
-    quitté l'autre, sinon la sortie demeure.
+    Rattacher un conteneur au réseau interne ne le retire pas du réseau par
+    défaut : tant qu'il y reste, il sort.
     """
-    _tourne(host, ATELIER_A)
-    _tourne(host, ATELIER_B)
-    for nom in (ATELIER_A, ATELIER_B):
-        res = host.run(
-            "docker container inspect %s --format %s",
-            nom,
-            "{{range $r, $v := .NetworkSettings.Networks}}{{println $r}}{{end}}",
-        )
-        reseaux = {
-            ligne.strip()
-            for ligne in res.stdout.splitlines()
-            if ligne.strip()
-        }
+    for nom in (STOCK, CALCUL):
+        _le_meme_tourne(host, releve, nom)
+        reseaux = _reseaux(host, nom)
         assert RESEAU_DEMANDE in reseaux, message(
             en=f"`{nom}` is not attached to `{RESEAU_DEMANDE}`.\n"
                f"  it is on: {', '.join(sorted(reseaux)) or '(nothing)'}",
-            fr=f"`{nom}` n'est pas attaché à `{RESEAU_DEMANDE}`.\n"
+            fr=f"`{nom}` n'est pas rattaché à `{RESEAU_DEMANDE}`.\n"
                f"  il est sur : {', '.join(sorted(reseaux)) or '(rien)'}",
         )
 
-    assert _joint(host, ATELIER_B, ATELIER_A, 80), message(
-        en=f"`{ATELIER_B}` does not reach `{ATELIER_A}` by its name on port 80.\n"
-           "A confined network is not a mute network: its members resolve each "
-           "other and talk to each other. Confining without that would give an "
-           "unusable service.",
-        fr=f"`{ATELIER_B}` ne joint pas `{ATELIER_A}` par son nom sur le port "
-           "80.\n"
-           "Un réseau confiné n'est pas un réseau muet : ses membres se "
-           "résolvent et se parlent. Confiner sans cela donnerait un service "
-           "inutilisable.",
+    assert _joint(host, CALCUL, STOCK, 80), message(
+        en=f"`{CALCUL}` does not reach `{STOCK}` by its name on port 80.\n"
+           "Members of the same user-defined network resolve each other's "
+           "names. Check that both are attached to it.",
+        fr=f"`{CALCUL}` ne joint pas `{STOCK}` par son nom sur le port 80.\n"
+           "Les membres d'un même réseau défini par l'utilisateur résolvent "
+           "leurs noms. Vérifiez que les deux y sont rattachés.",
     )
 
-    for nom in (ATELIER_A, ATELIER_B):
+    for nom in (STOCK, CALCUL):
         assert not _joint(host, nom, temoin_repond, PORT_TEMOIN), message(
             en=f"`{nom}` still reaches the witness `{TEMOIN}` at "
                f"{temoin_repond}:{PORT_TEMOIN}, so it is not confined.\n"
-               "Being on the internal network is not enough: a container can be "
-               "on TWO networks at once, and the other one lets it out. Check "
-               "that it has left the default network.",
+               "Joining the internal network does not remove it from the "
+               "default one, and the default one lets it out.",
             fr=f"`{nom}` joint encore le témoin `{TEMOIN}` en "
                f"{temoin_repond}:{PORT_TEMOIN} : il n'est donc pas confiné.\n"
-               "Être sur le réseau interne ne suffit pas : un conteneur peut "
-               "être sur DEUX réseaux à la fois, et l'autre le laisse sortir. "
-               "Vérifiez qu'il a quitté le réseau par défaut.",
+               "Rejoindre le réseau interne ne le retire pas du réseau par "
+               "défaut, et c'est par celui-là qu'il sort.",
         )
+
+
+def test_le_guichet_joint_le_stock_et_sort_encore(host, releve, temoin_repond) -> None:
+    """Le double rattachement, voulu cette fois.
+
+    `guichet` doit parler à `stock`, donc être sur le réseau interne. Il doit
+    aussi sortir, donc garder le réseau par défaut. Le retirer de `bridge` le
+    confinerait à tort ; ne pas le rattacher à la quarantaine le laisserait
+    sans accès au stock.
+    """
+    _le_meme_tourne(host, releve, GUICHET)
+    assert _joint(host, GUICHET, STOCK, 80), message(
+        en=f"`{GUICHET}` does not reach `{STOCK}` by its name on port 80.\n"
+           f"A name only resolves between members of the same user-defined "
+           f"network: `{GUICHET}` has to join `{RESEAU_DEMANDE}`.",
+        fr=f"`{GUICHET}` ne joint pas `{STOCK}` par son nom sur le port 80.\n"
+           "Un nom ne se résout qu'entre membres d'un même réseau défini par "
+           f"l'utilisateur : `{GUICHET}` doit rejoindre `{RESEAU_DEMANDE}`.",
+    )
+    assert _joint(host, GUICHET, temoin_repond, PORT_TEMOIN), message(
+        en=f"`{GUICHET}` no longer reaches the witness `{TEMOIN}` at "
+           f"{temoin_repond}:{PORT_TEMOIN}.\n"
+           "It must keep going out: it has to stay on the default network as "
+           f"well as on `{RESEAU_DEMANDE}`.",
+        fr=f"`{GUICHET}` ne joint plus le témoin `{TEMOIN}` en "
+           f"{temoin_repond}:{PORT_TEMOIN}.\n"
+           "Il doit continuer à sortir : il reste sur le réseau par défaut en "
+           f"plus de `{RESEAU_DEMANDE}`.",
+    )
