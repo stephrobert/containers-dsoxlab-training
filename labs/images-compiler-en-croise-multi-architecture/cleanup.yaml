@@ -26,7 +26,8 @@
           set -eu
           if ! command -v docker >/dev/null 2>&1; then exit 0; fi
           if docker container inspect dsoxlab-croise-registre >/dev/null 2>&1; then
-            docker rm -f dsoxlab-croise-registre >/dev/null
+            # -v : l'image du registre déclare un volume anonyme, qui resterait.
+            docker rm -f -v dsoxlab-croise-registre >/dev/null
           fi
           # Par nom, jamais par ID : un ID partagé emporterait les autres références,
           # dont une image de base épinglée.

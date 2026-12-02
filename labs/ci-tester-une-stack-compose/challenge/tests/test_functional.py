@@ -16,7 +16,9 @@ import pytest
 from conftest import lab_host, message
 
 DEPOT = "/opt/lab-ci-relais/depot"
-IDENTITE = "-c user.name=controle -c user.email=controle@lab.invalid"
+# En clair dans la commande : host.run quote chaque argument passé en %s, et
+# les quatre mots arriveraient à git comme un seul.
+GIT_IDENTITE = "git -c user.name=controle -c user.email=controle@lab.invalid"
 
 
 @pytest.fixture(scope="module")
@@ -55,24 +57,31 @@ def jobs(host):
     neuf = "stock-" + secrets.token_hex(6)
     resultats: dict[str, tuple[int, str]] = {}
 
+    def commiter(commande: str, *args: str) -> None:
+        r = host.run(commande, *args)
+        assert r.rc == 0, message(
+            en=f"The test could not prepare its commit: {r.stderr.strip()}",
+            fr=f"Le test n'a pas pu préparer son commit : {r.stderr.strip()}",
+        )
+
     def jouer(nom: str) -> None:
         r = host.run("cd %s/%s && ./ci.sh", racine, nom)
         resultats[nom] = (r.rc, (r.stdout + r.stderr).strip())
 
     try:
         host.run("git clone -q %s %s/sain", DEPOT, racine)
-        host.run(
+        commiter(
             "cd %s/sain && printf '%%s\\n' %s > stock/valeur.txt && printf '%%s\\n' %s > tests/attendu.txt "
-            "&& git %s commit -qam 'valeur neuve'",
-            racine, neuf, neuf, IDENTITE,
+            f"&& {GIT_IDENTITE} commit -qam 'valeur neuve'",
+            racine, neuf, neuf,
         )
         jouer("sain")
 
         host.run("git clone -q %s %s/echec", DEPOT, racine)
-        host.run(
+        commiter(
             "cd %s/echec && printf 'attendu-different\\n' > tests/attendu.txt "
-            "&& git %s commit -qam 'test casse'",
-            racine, IDENTITE,
+            f"&& {GIT_IDENTITE} commit -qam 'test casse'",
+            racine,
         )
         jouer("echec")
 
