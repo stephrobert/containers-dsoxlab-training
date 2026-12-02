@@ -6,8 +6,8 @@ groupe absent, la suppression du fichier d'un autre, et le propriétaire d'un
 fichier copié.
 
 Vous travaillez dans `~/essai-droits`, sur le volume `essai-commun` et des
-conteneurs `essai-*`. Le challenge porte sur `rapport`, `verificateur` et
-`rapports-partages` : n'y touchez pas pendant le cours.
+conteneurs `essai-*`. Le challenge porte sur `collecte`, `controle`, `visiteur`
+et `/srv/echanges` : n'y touchez pas pendant le cours.
 
 Page associée : [Droits sur un volume Docker : trois causes courantes d'un accès refusé](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/droits-sur-un-volume/).
 
@@ -143,8 +143,10 @@ sh: can't create /tmp/sans: Permission denied
 
 Sans option, le fichier garde les numéros de l'hôte : l'application peut le
 lire, pas le modifier. Avec `-a`, il est donné à l'utilisateur du conteneur,
-4343, et à son groupe principal, 0. Contrôlez toujours le propriétaire après
-une copie.
+4343, et à son groupe principal, 0. La documentation de `docker container cp`
+décrit l'inverse : root sans option, les numéros de la source avec `-a`. Sur
+Docker 29.9.2, c'est la mesure ci-dessus qui se vérifie. Contrôlez toujours le
+propriétaire après une copie.
 
 ## 🧹 Nettoyage
 
@@ -182,8 +184,8 @@ dsoxlab check donnees-permissions-uid-gid
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : deux identités différentes écrivent dans un volume
-qui n'est pas ouvert à tous.
+À vous, seul cette fois : corriger un répertoire de l'hôte partagé par des
+conteneurs qui tournent, sans les recréer.
 
 ```bash
 dsoxlab run donnees-permissions-uid-gid

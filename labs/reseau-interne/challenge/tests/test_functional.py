@@ -163,7 +163,7 @@ def _le_meme_tourne(host, releve: dict[str, str], nom: str) -> None:
                "supprimé : ce lab isole les conteneurs qui tournent, sans les "
                "recréer. Rejouez le lab avec `dsoxlab reset`.",
         ))
-    ident, etat = (res.stdout.split() + ["", ""])[:2]
+    ident, etat = [*res.stdout.split(), "", ""][:2]
     if ident != releve.get(nom):
         pytest.fail(message(
             en=f"container `{nom}` is not the one the setup started: it has "

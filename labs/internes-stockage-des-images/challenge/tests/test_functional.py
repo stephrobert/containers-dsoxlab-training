@@ -172,7 +172,7 @@ def test_la_place_est_rendue_sans_recreer_de_conteneur(host, releve) -> None:
             "docker container inspect %s --format %s", nom,
             "{{.Id}} {{.State.Status}}",
         )
-        ident, etat = (res.stdout.split() + ["", ""])[:2]
+        ident, etat = [*res.stdout.split(), "", ""][:2]
         assert res.rc == 0 and ident == releve.get(f"id_{nom}"), message(
             en=f"container `{nom}` is gone or has been recreated. The space "
                "has to be freed inside the running container, without "
