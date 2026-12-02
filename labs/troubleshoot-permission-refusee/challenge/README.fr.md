@@ -74,9 +74,9 @@ perm-c   doit TOURNER, et avoir produit sa trace
 Trois gestes différents, et c'est tout le lab :
 
 - un **montage** ne se change pas sur un conteneur existant ;
-- les **droits** d'un répertoire s'alignent sur le groupe du conteneur, comme le
-  lab sur les permissions l'a montré. Repasser en root réglerait le symptôme, et
-  le contrôle le refuse expressément ;
+- les **droits** d'un répertoire s'alignent sur le groupe du conteneur.
+  Repasser en root réglerait le symptôme, et le contrôle le refuse
+  expressément ;
 - un **mode de fichier** se corrige sur l'hôte, puisque le montage ne le change
   pas, et le conteneur se relance ensuite. Dans cet ordre : l'inverse relancerait
   un conteneur qui échouerait pour la même raison.

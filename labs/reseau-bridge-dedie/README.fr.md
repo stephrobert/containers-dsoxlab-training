@@ -24,7 +24,6 @@ terminal jusqu'au nettoyage** : les variables n'existent que dans lui.
 
 ```bash
 IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-HOTE=$(ip -o -4 route get 1.1.1.1 | awk '{for (i = 1; i <= NF; i++) if ($i == "src") print $(i + 1)}')
 repondeur() { docker run -d "$@" "$IMAGE" sh -c 'exec nc -ll -p 80 -e echo "ici $(hostname)"'; }
 docker version --format '{{.Server.Version}}'
 ```
@@ -119,13 +118,13 @@ essai-fixe 10.88.1.50/24
 ```
 
 Le refus nomme les membres encore attachés, qu'on retrouve dans `docker network
-inspect`. C'est une protection : lisez la liste avant de détacher qui que ce
-soit.
+inspect`. L'ordre des lignes varie d'une exécution à l'autre. C'est une
+protection : lisez la liste avant de détacher qui que ce soit.
 
 ## 🔇 Exercice 5 : résoudre n'est pas joindre
 
-Une option de réseau interdit aux membres de se parler. Créez-en un et essayez
-:
+Une option de réseau interdit aux membres de se parler. Créez-en un et
+essayez :
 
 ```bash
 docker network create --opt com.docker.network.bridge.enable_icc=false essai-mute > /dev/null

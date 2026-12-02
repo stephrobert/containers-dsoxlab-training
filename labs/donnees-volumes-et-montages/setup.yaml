@@ -184,37 +184,37 @@
         dest: /opt/MISSION.md
         mode: "0644"
         content: |
-          # Mission : ranger les donnees la ou elles survivent
+          # Mission : ranger les données là où elles survivent
 
-          Le conteneur `archive` tourne. Il ecrit ses donnees dans SA PROPRE
-          COUCHE, ce qui marche tant que personne ne le recree.
+          Le conteneur `archive` tourne. Il écrit ses données dans SA PROPRE
+          COUCHE, ce qui marche tant que personne ne le recrée.
 
-            {{ chemin_donnees }}/historique.log   dans la couche. IRREMPLACABLE.
+            {{ chemin_donnees }}/historique.log   dans la couche. IRREMPLAÇABLE.
 
           AVERTISSEMENT, lisez-le avant de taper quoi que ce soit : son contenu
-          est tire au hasard et n existe NULLE PART ailleurs. Si vous detruisez
-          le conteneur avant d en avoir sorti ce fichier, il est perdu et il n y
+          est tiré au hasard et n'existe NULLE PART ailleurs. Si vous détruisez
+          le conteneur avant d'en avoir sorti ce fichier, il est perdu et il n'y
           a aucun rattrapage : il faudra rejouer le lab avec `dsoxlab reset`.
           Son empreinte SHA256 est dans {{ atelier }}/historique.sha256, pour
-          que vous puissiez verifier vous-meme votre copie.
+          que vous puissiez vérifier vous-même votre copie.
 
-          Recreez `archive` sous le MEME nom, avec les trois montages :
+          Recréez `archive` sous le MÊME nom, avec les trois montages :
 
-            {{ chemin_donnees }}     le volume nomme `{{ volume_donnees }}`
-            {{ chemin_reference }}   le repertoire {{ atelier }}/reference de
-                                     l HOTE, en LECTURE SEULE
-            {{ chemin_travail }}     un espace en memoire, qui ne persiste rien
+            {{ chemin_donnees }}     le volume nommé `{{ volume_donnees }}`
+            {{ chemin_reference }}   le répertoire {{ atelier }}/reference de
+                                     l'HÔTE, en LECTURE SEULE
+            {{ chemin_travail }}     un espace en mémoire, qui ne persiste rien
 
           Quatre choses sont attendues :
 
-            1. le volume est monte sur {{ chemin_donnees }}, et le conteneur y
-               voit le fichier `marque.txt` que le volume porte deja.
-            2. {{ chemin_reference }} vient de l hote et l ecriture y est
-               REFUSEE.
-            3. {{ chemin_travail }} est un espace en memoire, et le conteneur
-               peut y ecrire.
+            1. le volume est monté sur {{ chemin_donnees }}, et le conteneur y
+               voit le fichier `marque.txt` que le volume porte déjà.
+            2. {{ chemin_reference }} vient de l'hôte et l'écriture y est
+               REFUSÉE.
+            3. {{ chemin_travail }} est un espace en mémoire, et le conteneur
+               peut y écrire.
             4. `historique.log` se trouve DANS LE VOLUME, avec son contenu
-               d origine.
+               d'origine.
 
     # SANS CETTE VÉRIFICATION, un passage mal nettoyé rendrait le lab déjà
     # résolu avant d'être posé. Elle porte sur les faits dont dépend l'énoncé :

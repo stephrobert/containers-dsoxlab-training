@@ -93,19 +93,19 @@ Donnez un cache en mémoire à l'intérieur d'un répertoire en lecture seule, a
 puis sans le point de montage :
 
 ```bash
-mkdir -p reference
-docker run --rm -v "$PWD/reference:/ref:ro" --tmpfs /ref/cache "$IMAGE" true 2>&1 | grep -oE 'read-only file system' | head -1
-mkdir reference/cache
-docker run --rm -v "$PWD/reference:/ref:ro" --tmpfs /ref/cache "$IMAGE" sh -c 'echo ok > /ref/cache/a && cat /ref/cache/a; echo non > /ref/b'
+mkdir -p modeles
+docker run --rm -v "$PWD/modeles:/modeles:ro" --tmpfs /modeles/cache "$IMAGE" true 2>&1 | grep -oE 'read-only file system' | head -1
+mkdir modeles/cache
+docker run --rm -v "$PWD/modeles:/modeles:ro" --tmpfs /modeles/cache "$IMAGE" sh -c 'echo ok > /modeles/cache/a && cat /modeles/cache/a; echo non > /modeles/b'
 ```
 
 ```text
 read-only file system
 ok
-sh: can't create /ref/b: Read-only file system
+sh: can't create /modeles/b: Read-only file system
 ```
 
-Docker doit créer `/ref/cache` pour y monter quelque chose, et `/ref` est en
+Docker doit créer `/modeles/cache` pour y monter quelque chose, et `/modeles` est en
 lecture seule : le conteneur ne démarre pas. Quand le répertoire existe déjà
 dans la source, les deux montages cohabitent, et chacun garde son mode.
 

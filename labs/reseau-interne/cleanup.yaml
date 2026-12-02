@@ -46,6 +46,15 @@
         cmd: docker image prune -f && docker builder prune -f || true
       changed_when: false
 
+    - name: Retirer le répertoire de construction, le relevé et l'énoncé
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ atelier }}"
+        - "{{ releve }}"
+        - /opt/MISSION.md
+
     - name: Rendre le socle public, et seulement si ce lab l'a tire
       # Voir la tache jumelle du setup : sans ce test, le lab retire une image
       # que d'autres partagent, ou laisse celle qu'il a tiree.
@@ -58,11 +67,13 @@
         fi
       changed_when: false
 
-    - name: Retirer le répertoire de construction, le relevé et l'énoncé
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop:
-        - "{{ atelier }}"
-        - "{{ releve }}"
-        - /opt/MISSION.md
+    # LE CONTRÔLE FINAL : chaque retrait ci-dessus est en `|| true`, donc un
+    # retrait raté passerait inaperçu sans lui.
+    - name: Vérifier que rien du lab ne reste
+      ansible.builtin.shell:
+        cmd: >
+          for c in dehors trieur stock calcul guichet coffre atelier-a atelier-b; do
+          ! docker container inspect "$c" >/dev/null 2>&1 || exit 1; done
+          && ! docker network inspect {{ reseau_demande }} >/dev/null 2>&1
+          && ! docker network inspect confine >/dev/null 2>&1
+      changed_when: false

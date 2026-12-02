@@ -162,31 +162,31 @@
         dest: /opt/MISSION.md
         mode: "0644"
         content: |
-          # Mission : un reseau a soi
+          # Mission : un réseau à soi
 
-          Trois conteneurs tournent, TOUS sur le reseau par defaut :
+          Trois conteneurs tournent, TOUS sur le réseau par défaut :
 
-            arriere   il ECOUTE sur le port {{ port_ecoute }} et repond un jeton
+            arriere   il ÉCOUTE sur le port {{ port_ecoute }} et répond un jeton
             avant     il doit pouvoir joindre `arriere` PAR SON NOM
-            tiers     le temoin : il ne doit PLUS pouvoir joindre `arriere`
+            tiers     le témoin : il ne doit PLUS pouvoir joindre `arriere`
 
           Quatre choses sont attendues :
 
-            1. un reseau nomme `{{ reseau_demande }}` existe, avec le
-               sous-reseau {{ sous_reseau_demande }}.
-            2. `avant` et `arriere` y sont attaches, et ils ne sont PLUS sur
-               le reseau par defaut.
-            3. depuis `avant`, le NOM `arriere` se resout et rend son adresse
+            1. un réseau nommé `{{ reseau_demande }}` existe, avec le
+               sous-réseau {{ sous_reseau_demande }}.
+            2. `avant` et `arriere` y sont attachés, et ils ne sont PLUS sur
+               le réseau par défaut.
+            3. depuis `avant`, le NOM `arriere` se résout et rend son adresse
                sur `{{ reseau_demande }}`.
-            4. `tiers`, laisse sur le reseau par defaut, ne joint plus
+            4. `tiers`, laissé sur le réseau par défaut, ne joint plus
                `arriere`.
 
-          Ne touchez pas a `tiers` : c est le temoin. Le detruire ou le
-          deplacer ferait passer le quatrieme controle sans rien prouver, et
-          les autres controles verifient qu il est toujours la.
+          Ne touchez pas à `tiers` : c'est le témoin. Le détruire ou le
+          déplacer ferait passer le quatrième contrôle sans rien prouver, et
+          les autres contrôles vérifient qu'il est toujours là.
 
-          Attacher un conteneur a un reseau ne le retire pas de l autre : un
-          conteneur peut etre sur DEUX reseaux a la fois, et c est le piege de
+          Attacher un conteneur à un réseau ne le retire pas de l'autre : un
+          conteneur peut être sur DEUX réseaux à la fois, et c'est le piège de
           ce lab.
 
     # SANS CETTE VÉRIFICATION, un passage mal nettoyé rendrait le lab déjà

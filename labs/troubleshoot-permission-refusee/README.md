@@ -80,10 +80,11 @@ itself refuses, through the `--read-only` option, visible in
 The script is executable, and the execution is refused:
 
 ```bash
-docker run -d --name essai-noexec --tmpfs /outils:noexec "$IMAGE" sleep 600 > /dev/null
+docker run -d --name essai-noexec --tmpfs /outils "$IMAGE" sleep 600 > /dev/null
 docker exec essai-noexec sh -c 'printf "#!/bin/sh\necho lance\n" > /outils/o.sh; chmod 755 /outils/o.sh; stat -c %a /outils/o.sh; /outils/o.sh'
 docker exec essai-noexec sh -c 'grep " /outils " /proc/mounts | grep -o noexec'
 docker exec essai-noexec sh /outils/o.sh
+docker run --rm --tmpfs /outils:exec "$IMAGE" sh -c 'printf "#!/bin/sh\necho lance\n" > /outils/o.sh; chmod 755 /outils/o.sh; /outils/o.sh'
 ```
 
 ```text
@@ -91,11 +92,14 @@ docker exec essai-noexec sh /outils/o.sh
 sh: /outils/o.sh: Permission denied
 noexec
 lance
+lance
 ```
 
-The mode is right, the mount carries `noexec`. `/proc/mounts`, read in the
-container, gives the real options. The last command succeeds, because `sh` runs
-and reads the script.
+No option was asked for, and yet the mount carries `noexec`: a `--tmpfs` is
+mounted `noexec`, `nosuid` and `nodev` by default. The mode is right, the mount
+refuses. `/proc/mounts`, read in the container, gives the real options.
+`sh /outils/o.sh` succeeds, because `sh` runs and reads the script. With
+`--tmpfs /outils:exec`, the same script runs directly.
 
 ## 👑 Exercise 4: root, and yet refused
 
@@ -103,7 +107,7 @@ Root usually reads every file. Take away the capability that allows it:
 
 ```bash
 docker run --rm -v "$PWD/coffre:/coffre" "$IMAGE" cat /coffre/dossier/note
-docker run --rm --cap-drop DAC_OVERRIDE --cap-drop DAC_READ_SEARCH -v "$PWD/coffre:/coffre" "$IMAGE" sh -c 'id -u; cat /coffre/dossier/note'
+docker run --rm --cap-drop DAC_OVERRIDE -v "$PWD/coffre:/coffre" "$IMAGE" sh -c 'id -u; cat /coffre/dossier/note'
 ```
 
 ```text
@@ -113,8 +117,11 @@ cat: can't open '/coffre/dossier/note': Permission denied
 ```
 
 The uid is 0 and the access is refused: `DAC_OVERRIDE` is root's power to
-ignore file rights. A container hardened with `--cap-drop` therefore behaves
-like an ordinary user facing other people's files.
+ignore file rights. `DAC_READ_SEARCH`, which only lifts read rights, is not
+among the capabilities Docker grants by default: there is nothing to drop.
+Without `DAC_OVERRIDE`, root must respect the read and write rights of other
+people's files. It keeps other capabilities, such as `CHOWN` and `FOWNER`,
+which still let it change a file's owner or mode.
 
 ## 🧊 Exercise 5: an immutable file
 
@@ -137,8 +144,9 @@ sh: can't create /d/fige.txt: Operation not permitted
 x
 ```
 
-`Operation not permitted`, not `Permission denied`: the kernel does not discuss
-rights, it forbids the operation. Neither `stat` nor the container's inspection
+`Operation not permitted`, not `Permission denied`: the kernel refuses the
+operation without looking at the rights. The `i` attribute forbids any change,
+even for root. Neither `stat` nor the container's inspection
 shows it. `lsattr`, on the host, shows the `i`.
 
 ## 🧹 Cleanup
