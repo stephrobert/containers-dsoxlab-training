@@ -1,5 +1,5 @@
 # Surcharge française du lab compose-isolation-reseau. Elle ne porte QUE `title` et
 # `description` : tout autre champ y est ignoré en silence, parce que le
 # contrat ne se traduit pas.
-title: "Séparer les réseaux de façade et de données avec Compose"
-description: "La façade affiche les données servies par l'API, sans pouvoir joindre elle-même le service de données, y compris après recréation."
+title: "Isoler deux services derrière un guichet avec les réseaux Compose"
+description: "Un guichet consulte deux services qui ne peuvent joindre ni l'autre ni l'extérieur, y compris après recréation."

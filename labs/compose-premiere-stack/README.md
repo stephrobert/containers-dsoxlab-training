@@ -17,8 +17,8 @@ Start the lab:
 dsoxlab run compose-premiere-stack
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. Write a file with two
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. Write a file with two
 services. **Keep the same terminal until the cleanup**: the variables only
 exist in it.
 
@@ -94,7 +94,8 @@ vitrine running
 `exec` enters the running container. `run` creates another one from the same
 description: it does not see its neighbour's file. It does not publish the
 service's ports, and asking it to fails here since the port is already taken.
-`--rm` removes it at the end.
+`--rm` removes it at the end. The empty line comes from `docker compose run`:
+when the command it runs fails, Compose adds a newline after its message.
 
 ## 👯 Exercise 3: several containers for one service
 
@@ -200,11 +201,11 @@ dsoxlab check compose-premiere-stack
 ```text
 ╭─ Result: compose-premiere-stack ──╮
 │  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests  │
+│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests  │
 ╰───────────────────────────────────╯
 ```
 
-0 out of 3: that is the expected result. The challenge is ready.
+0 out of 5: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 

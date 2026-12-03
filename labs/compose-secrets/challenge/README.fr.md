@@ -1,39 +1,41 @@
-# Un secret appartient à son consommateur, pas à tout le projet
+# Deux services, deux clés, et une rotation qui garde son retour arrière
 
-`/opt/lab-compose-secret/credentials/token.txt` contient un jeton pédagogique aléatoire,
-hors du contexte de construction. L'image `dsoxlab-compose-secret:app` lit
-`/run/secrets/api_token` au démarrage et écrit seulement son SHA-256 dans
-`/tmp/fingerprint`, puis reste démarrée. Aucun conteneur ne tourne initialement.
+L'image `dsoxlab-compose-secret:agent` est prête sur `docker.lab`. Au démarrage,
+elle lit `/run/secrets/cle`, écrit seulement son SHA-256 dans `/tmp/fingerprint`,
+puis reste démarrée. Elle ne relit jamais la clé ensuite. Aucun conteneur ne
+tourne.
+
+Le coffre `/opt/lab-compose-secret/coffre/` contient trois clés pédagogiques :
+
+- `sauvegarde.txt`, la clé du service de sauvegarde ;
+- `export.txt`, la clé actuelle du service d'export ;
+- `export-2.txt`, la clé qui doit la remplacer.
 
 ## Mission
 
 Écrivez `/opt/lab-compose-secret/compose.yaml`, projet `dsoxlab-compose-secrets`.
-Exécutez `app` et `observer`. Gardez l'image et la commande app fournies ;
-observer utilise la référence Alpine épinglée fournie, celle du `FROM` de
-`image/Dockerfile`, et `sleep infinity`.
-Déclarez un secret fichier `api_token` au premier niveau, pointant vers le jeton.
-Accordez-le seulement à app, en lecture seule sur `/run/secrets/api_token`.
-N'utilisez ni montages de remplacement, entrypoints ni copies dans l'environnement.
-Observer ne doit avoir aucun montage et ne doit pas voir le secret.
+Lancez deux services, `sauvegarde` et `export`, tous deux avec l'image et la
+commande fournies.
 
-Puis **mettez en service la valeur suivante**. `credentials/token-next.txt`
-porte le jeton qui doit remplacer celui en cours : faites-le consommer par
-`app`, sans toucher à la déclaration du secret, qui reste sur
-`credentials/token.txt`. Attention, Compose ne redémarre pas un consommateur
-quand un fichier monté change : réécrire le fichier ne suffit pas.
+- Chaque service lit **sa** clé dans `/run/secrets/cle`, en lecture seule, et
+  ne voit pas celle de l'autre. Déclarez les clés comme secrets Compose de type
+  fichier, au premier niveau.
+- `sauvegarde` consomme `coffre/sauvegarde.txt`.
+- `export` consomme la clé suivante, `coffre/export-2.txt`. Faites ce changement
+  dans la déclaration. Ne réécrivez, ne renommez et ne supprimez aucun fichier
+  du coffre : `export.txt` doit rester intact, c'est le retour arrière si la
+  nouvelle clé pose problème.
 
-Aucune des deux valeurs ne doit apparaître ni dans les métadonnées des conteneurs,
-ni dans la configuration rendue, ni dans les journaux ou l'historique Git.
-Le dépôt préparé ignore `credentials/` ; n'ajoutez jamais le jeton, même
-brièvement avant de l'effacer d'un commit. Les contrôles parcourent les vrais
-blobs accessibles, sans imprimer le secret. L'empreinte au démarrage
-doit correspondre aux octets de la valeur mise en service, et le conteneur doit
-être plus jeune que le fichier.
+Aucun service n'a d'autre montage. N'utilisez ni variable d'environnement, ni
+copie dans une image, ni remplacement de la commande. Aucune clé ne doit se lire
+dans les métadonnées des conteneurs, la configuration rendue par Compose, les
+journaux ou le système de fichiers exporté d'un conteneur.
 
-Les secrets fichiers de Compose autonome sont des fichiers hôte montés par bind,
-pas un stockage Swarm chiffré. Root sur l'hôte et les administrateurs Docker
-peuvent toujours les lire. Cette application demande une recréation pour consommer
-un nouveau jeton ; Compose ne redémarre pas automatiquement les consommateurs
-quand un fichier change.
+La déclaration doit recréer les deux services sans construction ni
+téléchargement, et chacun doit relire la bonne clé à son démarrage.
+
+Les secrets de type fichier de Compose sont des fichiers de l'hôte montés dans
+le conteneur, pas un stockage chiffré. Root sur l'hôte et les membres du groupe
+`docker` peuvent toujours les lire.
 
 L'énoncé est aussi déposé dans `/opt/MISSION.md`.

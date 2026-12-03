@@ -1,35 +1,37 @@
-# An API bridges two trust zones
+# A counter queries two services that ignore each other
 
-Three local images are ready on `docker.lab`, but no containers run:
+Three local images are ready on `docker.lab`, but no container is running:
 
-- `dsoxlab-compose-net:front` relays `/cgi-bin/value` to `http://api:8080/cgi-bin/value`;
-- `dsoxlab-compose-net:api` relays `/cgi-bin/value` to `http://data:8080/value.txt`;
-- `dsoxlab-compose-net:data` serves `/value.txt` on port `8080`.
+- `dsoxlab-compose-net:guichet` relays `/cgi-bin/stock` to
+  `http://stock:8080/value.txt` and `/cgi-bin/tarifs` to
+  `http://tarifs:8080/value.txt`;
+- `dsoxlab-compose-net:stock` serves `/value.txt` on port `8080`;
+- `dsoxlab-compose-net:tarifs` serves `/value.txt` on port `8080`.
+
+`stock` and `tarifs` belong to two different teams. The counter must be able to
+query both, but a breach in one must not give access to the other.
 
 ## Mission
 
 Write `/opt/lab-compose-net/compose.yaml`, project `dsoxlab-isolation-reseau`.
-Declare exactly three services named `front`, `api` and `data` using their supplied
-images and commands, without mounts, privileged mode or extra capabilities.
+Declare exactly three services named `guichet`, `stock` and `tarifs` with their
+supplied images and commands, without mounts, privileged mode or extra
+capabilities.
 
-Create two Compose-managed bridge networks:
+- `stock` and `tarifs` must not reach each other, neither by name nor by the
+  other's IP address.
+- Neither `stock` nor `tarifs` may have a way out of the machine.
+- The counter reaches both.
+- Publish only port `8080` of `guichet`, on `127.0.0.1:18088`.
+  `http://127.0.0.1:18088/cgi-bin/stock` and
+  `http://127.0.0.1:18088/cgi-bin/tarifs` must return the live values.
 
-- a non-internal frontend network shared only by `front` and `api`;
-- an internal backend network shared only by `api` and `data`.
+Use bridge networks managed by Compose. Do not attach any service to a network
+it does not need. Keep name-based discovery: do not pin IP addresses and do not
+touch Docker's firewall. The declaration must recreate every service without a
+build, a pull or a manual step.
 
-Do not attach any additional networks. Publish only `front` on
-`127.0.0.1:18088:8080`. Neither API nor data may publish host ports.
-The endpoint `http://127.0.0.1:18088/cgi-bin/value` must relay live data through
-the API. Direct access from `front` to `data:8080` must fail, including when
-using the data container's IP instead of its DNS name.
-
-Keep service discovery by name; do not hardcode IP addresses or change Docker's
-global firewall. The declaration must recreate all services without builds,
-pulls or manual steps. Checks temporarily change and restore live data, and
-repeat the isolation test after force-recreating the application.
-
-`internal: true` restricts the backend's external connectivity; it does not
-replace separating network memberships. The dual-attached API can access both
-zones, so this topology is not a defense against a compromised API.
+The checks temporarily change both values, then restore them. They replay the
+isolation trial after a forced recreation of the three services.
 
 The brief is also written to `/opt/MISSION.md`.

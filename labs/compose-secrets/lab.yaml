@@ -1,9 +1,9 @@
 # Lab compose-secrets. Les champs marqués REQUIS sont exigés par le validator : sans eux,
 # le lab est refusé, ou pire, disparaît du catalogue sans un mot.
 id: compose-secrets                      # REQUIS
-title: "Grant a Compose secret only to its consumer"
+title: "Give each Compose service its own secret, and rotate one"
 level: c4                     # REQUIS
-description: "A single service reads a token, its value leaks nowhere, and a new value replaces it without changing the declaration."
+description: "Two services read their own key under the same name, no key leaks, and one key is replaced through the declaration."
 skills:                       # REQUIS, non vide
   - compose-secrets
   - least-privilege

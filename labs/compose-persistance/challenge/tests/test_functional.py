@@ -57,6 +57,10 @@ def _app(host):
         en="Run the supplied app image and command as a Compose service.",
         fr="Exécutez l'image et la commande app fournies comme service Compose.",
     )
+    return app
+
+
+def _rights(host, app):
     identity = host.run("docker exec %s id -u", app["Id"])
     rights = host.run("docker exec %s stat -c %s /data", app["Id"], "%u:%g:%a")
     # LA RACINE EN LECTURE SEULE N'EST PLUS EXIGÉE, et c'est une correction
@@ -70,6 +74,9 @@ def _app(host):
         en="Run UID 10001 with /data owned by UID/GID 10001, mode 0700.",
         fr="Exécutez sous UID 10001 avec /data appartenant à UID/GID 10001, mode 0700.",
     )
+
+
+def _volume(host, app):
     mounts = app["Mounts"]
     assert len(mounts) == 1 and mounts[0]["Type"] == "volume" and mounts[0]["Destination"] == "/data" and mounts[0]["RW"], message(
         en="Mount only a writable named volume at /data; no bind or anonymous replacement.",
@@ -85,7 +92,7 @@ def _app(host):
         en="Declare the named volume data in this Compose project.",
         fr="Déclarez le volume nommé data dans ce projet Compose.",
     )
-    return app, mounts[0]["Name"]
+    return mounts[0]["Name"]
 
 
 def _denied_access(host, app):
@@ -137,8 +144,8 @@ def _write(host, app, value):
 
 
 def test_named_volume_contains_the_initial_application_data(host):
-    app, _ = _app(host)
-    _denied_access(host, app)
+    app = _app(host)
+    _volume(host, app)
     expected = json.loads(host.file("/root/.lab-compose-persist.json").content_string)["value"]
     assert _read(host, app).strip() == expected, message(
         en="The volume must contain the supplied initial data.",
@@ -146,10 +153,21 @@ def test_named_volume_contains_the_initial_application_data(host):
     )
 
 
+def test_the_app_runs_as_10001_and_owns_data_in_0700(host):
+    app = _app(host)
+    _rights(host, app)
+
+
+def test_another_uid_can_neither_read_nor_write_the_data(host):
+    app = _app(host)
+    _denied_access(host, app)
+
+
 @pytest.mark.parametrize("operation", ["recreate", "down-up"])
 def test_fresh_data_survives_container_replacement(host, operation):
-    before, volume = _app(host)
-    _denied_access(host, before)
+    before = _app(host)
+    volume = _volume(host, before)
+    _rights(host, before)
     original = _read(host, before)
     alternate = secrets.token_hex(32)
     try:
@@ -162,7 +180,9 @@ def test_fresh_data_survives_container_replacement(host, operation):
                 fr="Compose down sans --volumes doit conserver le volume nommé de données.",
             )
         _compose(host, "up", "-d", "--force-recreate", "--no-build", "--pull", "never")
-        after, after_volume = _app(host)
+        after = _app(host)
+        after_volume = _volume(host, after)
+        _rights(host, after)
         _denied_access(host, after)
         assert before["Id"] != after["Id"] and volume == after_volume and _read(host, after) == alternate, message(
             en="A new container must reuse the same volume and keep the fresh write, not reseed the original.",
@@ -170,5 +190,5 @@ def test_fresh_data_survives_container_replacement(host, operation):
         )
     finally:
         _compose(host, "up", "-d", "--no-build", "--pull", "never")
-        restored, _ = _app(host)
+        restored = _app(host)
         _write(host, restored, original)

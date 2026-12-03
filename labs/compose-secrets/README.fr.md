@@ -1,9 +1,9 @@
-# Accorder un secret Compose uniquement à son consommateur
+# Donner à chaque service Compose son propre secret, et en remplacer un
 
 La leçon accorde un secret fichier à un service, puis le remplace. Ce cours
-ajoute cinq situations : un secret pris dans l'environnement du poste, un nom
-différent dans le conteneur, un retour à la ligne de trop, deux erreurs de
-déclaration, et une copie qui finit dans une image.
+ajoute cinq situations : un nom différent dans le conteneur, un retour à la
+ligne de trop, deux erreurs de déclaration, un secret pris dans
+l'environnement du poste, et une copie qui finit dans une image.
 
 Vous travaillez dans `~/essai-cles`, sur un projet `essai-cles`, avec des
 valeurs de démonstration. Le challenge porte sur `/opt/lab-compose-secret` :
@@ -19,8 +19,8 @@ Lancez le lab :
 dsoxlab run compose-secrets
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 Écrivez un service qui reçoit un secret. **Gardez le même terminal jusqu'au
 nettoyage** : les variables n'existent que dans lui.
 
@@ -89,8 +89,10 @@ cmp: EOF on -
 egal
 ```
 
-Le fichier contient un octet de plus : le retour à la ligne. Un shell le retire
-en lisant, un programme qui lit tous les octets le garde, et l'authentification
+Le fichier contient un octet de plus : le retour à la ligne. La substitution
+`$(...)` retire les retours à la ligne de fin, alors que `wc -c` et `cmp`
+lisent tous les octets et le gardent. Un programme qui lit le fichier entier
+le garde aussi, et l'authentification
 échoue avec une valeur qui paraît juste. Écrivez le secret avec `printf`, sans
 `\n`, ou vérifiez que l'application retire ce caractère.
 
@@ -197,16 +199,16 @@ dsoxlab check compose-secrets
 ```text
 ╭─── Résultat : compose-secrets ────╮
 │  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests  │
+│  ░░░░░░░░░░░░░░░░░░░░  0/6 tests  │
 ╰───────────────────────────────────╯
 ```
 
-0 sur 3 : c'est le résultat attendu. Le challenge est prêt.
+0 sur 6 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : un jeton, un seul service qui le lit, et une valeur à
-remplacer.
+À vous, seul cette fois : deux services, une clé chacun sous le même nom, et
+une clé à remplacer sans perdre l'ancienne.
 
 ```bash
 dsoxlab run compose-secrets

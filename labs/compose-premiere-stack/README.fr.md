@@ -19,8 +19,8 @@ Lancez le lab :
 dsoxlab run compose-premiere-stack
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 Écrivez un fichier à deux services. **Gardez le même terminal jusqu'au
 nettoyage** : les variables n'existent que dans lui.
 
@@ -96,7 +96,9 @@ vitrine running
 `exec` entre dans le conteneur qui tourne. `run` en crée un autre depuis la
 même description : il ne voit pas le fichier de son voisin. Il ne publie pas
 les ports du service, et lui en faire la demande échoue ici puisque le port est
-déjà pris. `--rm` le retire à la fin.
+déjà pris. `--rm` le retire à la fin. La ligne vide vient de `docker compose
+run` : quand la commande lancée échoue, Compose ajoute un retour à la ligne
+après son message.
 
 ## 👯 Exercice 3 : plusieurs conteneurs pour un service
 
@@ -204,11 +206,11 @@ dsoxlab check compose-premiere-stack
 ```text
 ╭─ Résultat : compose-premiere-stack ─╮
 │  0 / 100 pts                        │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests    │
+│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests    │
 ╰─────────────────────────────────────╯
 ```
 
-0 sur 3 : c'est le résultat attendu. Le challenge est prêt.
+0 sur 5 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 

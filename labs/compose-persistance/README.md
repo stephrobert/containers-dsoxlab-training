@@ -1,9 +1,9 @@
 # Keep application data across Compose recreation
 
 The lesson follows the data of a database through recreations. This course adds
-five situations: data that seems lost, a volume Compose does not manage, a
-naming mistake, what an empty volume receives from the image, and a volume
-removed from the file.
+six situations: data that seems lost, a volume Compose does not manage, a
+naming mistake, what an empty volume receives from the image, a volume
+removed from the file, and a volume for a service that does not run as root.
 
 You work in `~/essai-garde`, on `essai-*` projects and volumes. The challenge
 uses the `dsoxlab-persistance` project: do not touch it during the course.
@@ -18,8 +18,8 @@ Start the lab:
 dsoxlab run compose-persistance
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. Write a service and
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. Write a service and
 its volume, then put a line in it. **Keep the same terminal until the
 cleanup**: the variables only exist in it.
 
@@ -174,6 +174,46 @@ ligne-1
 from the file stays on the machine with its data: you can read it again, and it
 is also the one that fills the disk if nobody looks for it.
 
+## 👤 Exercise 6: a volume for a service that does not run as root
+
+Run a service as UID 2000, then set the owner and the mode of the volume
+Compose created for it:
+
+```bash
+cat > proprio.yaml <<'EOF'
+services:
+  lecteur:
+    image: ${IMAGE}
+    init: true
+    user: "2000:2000"
+    command: sleep 600
+    volumes:
+      - cahier:/cahier
+volumes:
+  cahier:
+EOF
+docker compose -p essai-proprio -f proprio.yaml up -d
+docker compose -p essai-proprio -f proprio.yaml exec lecteur sh -c 'id -u; stat -c "%u:%g %a" /cahier; touch /cahier/page'
+docker compose -p essai-proprio -f proprio.yaml run --rm --user 0:0 lecteur sh -c 'chown 2000:2000 /cahier && chmod 750 /cahier'
+docker compose -p essai-proprio -f proprio.yaml exec lecteur sh -c 'touch /cahier/page && stat -c "%u:%g %a" /cahier'
+docker compose -p essai-proprio -f proprio.yaml up -d --force-recreate
+docker compose -p essai-proprio -f proprio.yaml exec lecteur stat -c '%u:%g %a' /cahier
+docker compose -p essai-proprio -f proprio.yaml down -v
+```
+
+```text
+2000
+0:0 755
+touch: /cahier/page: Permission denied
+2000:2000 750
+2000:2000 750
+```
+
+Compose creates the volume empty, owned by root. A service running as UID 2000
+therefore cannot write to it. A throwaway container started as root with
+`run --rm --user 0:0` sets the owner and the mode once. These rights belong to
+the volume: the recreated container finds them again.
+
 ## 🧹 Cleanup
 
 ```bash
@@ -205,11 +245,11 @@ dsoxlab check compose-persistance
 ```text
 ╭─── Result: compose-persistance ───╮
 │  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests  │
+│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests  │
 ╰───────────────────────────────────╯
 ```
 
-0 out of 3: that is the expected result. The challenge is ready.
+0 out of 5: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 

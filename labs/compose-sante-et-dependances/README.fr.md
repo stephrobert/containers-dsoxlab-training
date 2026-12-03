@@ -18,8 +18,8 @@ Lancez le lab :
 dsoxlab run compose-sante-et-dependances
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 La fonction `sonde` affiche le dernier résultat du journal de la sonde.
 **Gardez le même terminal jusqu'au nettoyage** : les variables n'existent que
 dans lui.
@@ -43,7 +43,7 @@ services:
       base:
         condition: service_healthy
 EOF
-sonde() { docker inspect essai-pouls-base-1 --format '{{with index .State.Health.Log 0}}{{.ExitCode}} {{.Output}}{{end}}'; }
+sonde() { docker inspect essai-pouls-base-1 --format '{{$d := ""}}{{range .State.Health.Log}}{{$d = .}}{{end}}{{with $d}}{{.ExitCode}} {{.Output}}{{end}}'; }
 ```
 
 ```text
@@ -213,6 +213,7 @@ commande Compose, pas pour une base qui tombe d'elle-même.
 
 ```bash
 cd ~
+docker compose -p essai-pouls down --remove-orphans
 rm -r ~/essai-pouls
 docker ps -a --format '{{.Names}}' | grep -c '^essai-'
 docker network ls --format '{{.Name}}' | grep -c '^essai-'
@@ -238,11 +239,11 @@ dsoxlab check compose-sante-et-dependances
 ```text
 ╭─ Résultat : compose-sante-et-dependances ─╮
 │  0 / 100 pts                              │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests          │
+│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests          │
 ╰───────────────────────────────────────────╯
 ```
 
-0 sur 3 : c'est le résultat attendu. Le challenge est prêt.
+0 sur 5 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 

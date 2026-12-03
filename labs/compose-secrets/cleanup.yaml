@@ -33,4 +33,11 @@
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
-      loop: [/opt/lab-compose-secret, /root/.lab-compose-secret.sha256, /root/.lab-compose-secret-image, /opt/MISSION.md]
+      # Les deux derniers fichiers d'état viennent de l'ancien challenge : un
+      # setup antérieur a pu les laisser, le nettoyage les retire aussi.
+      loop:
+        - /opt/lab-compose-secret
+        - /root/.lab-compose-secret.json
+        - /opt/MISSION.md
+        - /root/.lab-compose-secret.sha256
+        - /root/.lab-compose-secret-image

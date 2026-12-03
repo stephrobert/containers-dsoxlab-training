@@ -17,8 +17,8 @@ Start the lab:
 dsoxlab run compose-sante-et-dependances
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. The `sonde` function
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. The `sonde` function
 prints the last result of the probe's log. **Keep the same terminal until the
 cleanup**: the variables only exist in it.
 
@@ -41,7 +41,7 @@ services:
       base:
         condition: service_healthy
 EOF
-sonde() { docker inspect essai-pouls-base-1 --format '{{with index .State.Health.Log 0}}{{.ExitCode}} {{.Output}}{{end}}'; }
+sonde() { docker inspect essai-pouls-base-1 --format '{{$d := ""}}{{range .State.Health.Log}}{{$d = .}}{{end}}{{with $d}}{{.ExitCode}} {{.Output}}{{end}}'; }
 ```
 
 ```text
@@ -210,6 +210,7 @@ Compose command, not for a database that goes down by itself.
 
 ```bash
 cd ~
+docker compose -p essai-pouls down --remove-orphans
 rm -r ~/essai-pouls
 docker ps -a --format '{{.Names}}' | grep -c '^essai-'
 docker network ls --format '{{.Name}}' | grep -c '^essai-'
@@ -234,11 +235,11 @@ dsoxlab check compose-sante-et-dependances
 ```text
 ╭─ Result: compose-sante-et-dependances ─╮
 │  0 / 100 pts                           │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests       │
+│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests       │
 ╰────────────────────────────────────────╯
 ```
 
-0 out of 3: that is the expected result. The challenge is ready.
+0 out of 5: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 

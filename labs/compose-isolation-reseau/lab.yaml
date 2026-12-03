@@ -1,9 +1,9 @@
 # Lab compose-isolation-reseau. Les champs marqués REQUIS sont exigés par le validator : sans eux,
 # le lab est refusé, ou pire, disparaît du catalogue sans un mot.
 id: compose-isolation-reseau                      # REQUIS
-title: "Separate frontend and data networks with Compose"
+title: "Isolate two services behind one counter with Compose networks"
 level: c4                     # REQUIS
-description: "The frontend shows the data served by the API, without being able to reach the data service itself, even after recreation."
+description: "A counter queries two services that can reach neither each other nor the outside, even after recreation."
 skills:                       # REQUIS, non vide
   - compose-networks
   - network-isolation

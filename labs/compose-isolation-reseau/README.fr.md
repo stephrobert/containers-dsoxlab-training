@@ -1,4 +1,4 @@
-# Séparer les réseaux de façade et de données avec Compose
+# Isoler deux services derrière un guichet avec les réseaux Compose
 
 La leçon répartit les services sur plusieurs réseaux et teste chaque chemin. Ce
 cours ajoute cinq situations : un nom valable d'un seul côté, un raccordement à
@@ -19,8 +19,8 @@ Lancez le lab :
 dsoxlab run compose-isolation-reseau
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 Écrivez trois services, puis une fonction qui dit si l'un joint l'autre.
 **Gardez le même terminal jusqu'au nettoyage** : les variables n'existent que
 dans lui.
@@ -109,8 +109,8 @@ pas ne tient pas.
 
 ## 🚫 Exercice 3 : deux fautes de déclaration
 
-Faites valider un réseau non déclaré, puis un service sans réseau qui en
-demande un :
+Faites valider un réseau non déclaré, puis un service en
+`network_mode: none` qui déclare aussi des réseaux :
 
 ```bash
 sed '/  gauche:/,/  droite:/s/- rive-a/- rive-z/' compose.yaml > faute.yaml
@@ -186,7 +186,12 @@ l'occupant. Une fois celui-ci parti, un second `down` retire le réseau.
 
 ## 🧹 Nettoyage
 
+Les deux `down` sont sans effet si l'exercice 5 les a déjà faits :
+
 ```bash
+cd ~/essai-cotes
+docker compose -p essai-voisin -f voisin.yaml down
+docker compose down
 cd ~
 rm -r ~/essai-cotes
 docker ps -a --format '{{.Names}}' | grep -c '^essai-'
@@ -213,16 +218,16 @@ dsoxlab check compose-isolation-reseau
 ```text
 ╭─ Résultat : compose-isolation-reseau ─╮
 │  0 / 100 pts                          │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests      │
+│  ░░░░░░░░░░░░░░░░░░░░  0/6 tests      │
 ╰───────────────────────────────────────╯
 ```
 
-0 sur 3 : c'est le résultat attendu. Le challenge est prêt.
+0 sur 6 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : trois services, deux zones, et un chemin qui doit
-rester fermé.
+À vous, seul cette fois : un guichet, deux services qui ne doivent pas se
+joindre, et aucune sortie pour eux.
 
 ```bash
 dsoxlab run compose-isolation-reseau
