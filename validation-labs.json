@@ -3591,18 +3591,18 @@
    "status": "failed",
    "total": 4
   },
-  "date": "2026-11-25",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 61,
+  "duree_s": 89,
   "ecarts": [],
   "etapes": [
-   "état photographié : 13 image(s), 0 conteneur(s), 0 volume(s)",
+   "état photographié : 1 image(s), 0 conteneur(s), 1 volume(s)",
    "avant le travail : 0/4",
    "après la solution : 4/4",
    "après clean et run : 0/4",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-25T07:39:44+01:00",
+  "horodatage": "2026-12-03T19:07:54+01:00",
   "host": "docker.lab",
   "id": "images-build-multi-etapes",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-images-build-multi-etapes.log",
@@ -3905,18 +3905,18 @@
    "status": "failed",
    "total": 4
   },
-  "date": "2026-11-25",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 105,
+  "duree_s": 147,
   "ecarts": [],
   "etapes": [
-   "état photographié : 13 image(s), 0 conteneur(s), 0 volume(s)",
+   "état photographié : 1 image(s), 0 conteneur(s), 1 volume(s)",
    "avant le travail : 0/4",
    "après la solution : 4/4",
    "après clean et run : 0/4",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-25T07:40:45+01:00",
+  "horodatage": "2026-12-03T19:09:23+01:00",
   "host": "docker.lab",
   "id": "images-healthcheck",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-images-healthcheck.log",
@@ -3968,18 +3968,18 @@
    "status": "failed",
    "total": 4
   },
-  "date": "2026-11-25",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 40,
+  "duree_s": 64,
   "ecarts": [],
   "etapes": [
-   "état photographié : 13 image(s), 0 conteneur(s), 0 volume(s)",
+   "état photographié : 1 image(s), 0 conteneur(s), 1 volume(s)",
    "avant le travail : 0/4",
    "après la solution : 4/4",
    "après clean et run : 0/4",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-25T07:39:04+01:00",
+  "horodatage": "2026-12-03T19:11:49+01:00",
   "host": "docker.lab",
   "id": "images-identifier-image",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-images-identifier-image.log",
@@ -4208,10 +4208,10 @@
   },
   "avant": {
    "echecs": [
-    "test_aucune_couche_ne_porte_le_cache",
+    "test_aucun_fichier_n_est_porte_deux_fois",
     "test_l_image_derive_toujours_du_socle",
-    "test_l_image_fonctionne_et_porte_ses_artefacts",
-    "test_la_taille_totale_reste_proche_du_necessaire"
+    "test_l_image_ne_porte_que_ce_que_l_application_lit",
+    "test_l_image_sert_le_catalogue_du_site"
    ],
    "passed": 0,
    "recorded": true,
@@ -4220,18 +4220,18 @@
    "status": "failed",
    "total": 4
   },
-  "date": "2026-11-25",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 56,
+  "duree_s": 81,
   "ecarts": [],
   "etapes": [
-   "état photographié : 13 image(s), 0 conteneur(s), 0 volume(s)",
+   "état photographié : 1 image(s), 0 conteneur(s), 1 volume(s)",
    "avant le travail : 0/4",
    "après la solution : 4/4",
    "après clean et run : 0/4",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-25T07:46:00+01:00",
+  "horodatage": "2026-12-03T19:12:53+01:00",
   "host": "docker.lab",
   "id": "images-optimiser-la-taille",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-images-optimiser-la-taille.log",
@@ -4244,10 +4244,10 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_aucune_couche_ne_porte_le_cache",
+    "test_aucun_fichier_n_est_porte_deux_fois",
     "test_l_image_derive_toujours_du_socle",
-    "test_l_image_fonctionne_et_porte_ses_artefacts",
-    "test_la_taille_totale_reste_proche_du_necessaire"
+    "test_l_image_ne_porte_que_ce_que_l_application_lit",
+    "test_l_image_sert_le_catalogue_du_site"
    ],
    "passed": 0,
    "recorded": true,
@@ -4385,12 +4385,12 @@
  "images-tester-le-contrat": {
   "apres": {
    "echecs": [],
-   "passed": 6,
+   "passed": 7,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 6
+   "total": 7
   },
   "avant": {
    "echecs": [
@@ -4398,6 +4398,7 @@
     "test_le_script_refuse_ce_qu_il_ne_peut_pas_juger",
     "test_le_script_refuse_une_configuration_mal_verifiee",
     "test_le_script_refuse_une_image_qui_exige_trop_de_privileges",
+    "test_le_script_refuse_une_image_qui_fait_mal_son_travail",
     "test_le_script_refuse_une_image_qui_ne_demarre_pas_ou_n_est_pas_joignable",
     "test_le_script_refuse_une_image_qui_s_arrete_mal"
    ],
@@ -4406,20 +4407,20 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 6
+   "total": 7
   },
-  "date": "2026-11-25",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 209,
+  "duree_s": 365,
   "ecarts": [],
   "etapes": [
-   "état photographié : 13 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/6",
-   "après la solution : 6/6",
-   "après clean et run : 0/6",
+   "état photographié : 1 image(s), 0 conteneur(s), 1 volume(s)",
+   "avant le travail : 0/7",
+   "après la solution : 7/7",
+   "après clean et run : 0/7",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-25T07:42:31+01:00",
+  "horodatage": "2026-12-03T19:14:14+01:00",
   "host": "docker.lab",
   "id": "images-tester-le-contrat",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-images-tester-le-contrat.log",
@@ -4436,6 +4437,7 @@
     "test_le_script_refuse_ce_qu_il_ne_peut_pas_juger",
     "test_le_script_refuse_une_configuration_mal_verifiee",
     "test_le_script_refuse_une_image_qui_exige_trop_de_privileges",
+    "test_le_script_refuse_une_image_qui_fait_mal_son_travail",
     "test_le_script_refuse_une_image_qui_ne_demarre_pas_ou_n_est_pas_joignable",
     "test_le_script_refuse_une_image_qui_s_arrete_mal"
    ],
@@ -4444,7 +4446,7 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 6
+   "total": 7
   },
   "store": "containerd",
   "verdict": "VALIDE"
@@ -4893,38 +4895,39 @@
  "registry-locale-tls": {
   "apres": {
    "echecs": [],
-   "passed": 3,
+   "passed": 4,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 3
+   "total": 4
   },
   "avant": {
    "echecs": [
-    "test_docker_trusts_the_ca_and_pulls_the_expected_product",
-    "test_tls_is_served_without_a_plaintext_fallback",
-    "test_wrong_hostname_is_rejected_and_no_insecure_exception_is_added"
+    "test_docker_fait_confiance_a_la_racine",
+    "test_docker_tire_le_produit_publie",
+    "test_le_registre_presente_la_chaine_complete",
+    "test_sans_sa_confiance_docker_refuse_le_registre"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 4
   },
-  "date": "2026-11-25",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 49,
+  "duree_s": 105,
   "ecarts": [],
   "etapes": [
-   "état photographié : 17 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/3",
-   "après la solution : 3/3",
-   "après clean et run : 0/3",
+   "état photographié : 1 image(s), 0 conteneur(s), 1 volume(s)",
+   "avant le travail : 0/4",
+   "après la solution : 4/4",
+   "après clean et run : 0/4",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-25T08:12:02+01:00",
+  "horodatage": "2026-12-03T19:20:19+01:00",
   "host": "docker.lab",
   "id": "registry-locale-tls",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-registry-locale-tls.log",
@@ -4937,16 +4940,17 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_docker_trusts_the_ca_and_pulls_the_expected_product",
-    "test_tls_is_served_without_a_plaintext_fallback",
-    "test_wrong_hostname_is_rejected_and_no_insecure_exception_is_added"
+    "test_docker_fait_confiance_a_la_racine",
+    "test_docker_tire_le_produit_publie",
+    "test_le_registre_presente_la_chaine_complete",
+    "test_sans_sa_confiance_docker_refuse_le_registre"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 4
   },
   "store": "containerd",
   "verdict": "VALIDE"
