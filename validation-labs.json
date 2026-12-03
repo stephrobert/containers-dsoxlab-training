@@ -5077,17 +5077,18 @@
  "remettre-un-conteneur-en-service": {
   "apres": {
    "echecs": [],
-   "passed": 5,
+   "passed": 6,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 5
+   "total": 6
   },
   "avant": {
    "echecs": [
     "test_l_application_joint_sa_base_par_ce_nom",
     "test_la_base_ne_publie_aucun_port",
+    "test_la_grille_est_lue_sans_pouvoir_etre_modifiee",
     "test_la_recreation_conserve_la_donnee_et_la_reponse_metier",
     "test_le_nom_attendu_par_l_application_se_resout",
     "test_le_nom_reel_de_la_base_se_resout_aussi"
@@ -5097,19 +5098,20 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 5
+   "total": 6
   },
-  "date": "2026-11-03",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 149,
+  "duree_s": 182,
   "ecarts": [],
   "etapes": [
-   "état photographié : 10 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/5",
-   "après la solution : 5/5",
-   "après clean et run : 0/5",
+   "état photographié : 1 image(s), 0 conteneur(s), 1 volume(s)",
+   "avant le travail : 0/6",
+   "après la solution : 6/6",
+   "après clean et run : 0/6",
    "moteur rendu intact"
   ],
+  "horodatage": "2026-12-03T19:34:51+01:00",
   "host": "docker.lab",
   "id": "remettre-un-conteneur-en-service",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-remettre-un-conteneur-en-service.log",
@@ -5124,6 +5126,7 @@
    "echecs": [
     "test_l_application_joint_sa_base_par_ce_nom",
     "test_la_base_ne_publie_aucun_port",
+    "test_la_grille_est_lue_sans_pouvoir_etre_modifiee",
     "test_la_recreation_conserve_la_donnee_et_la_reponse_metier",
     "test_le_nom_attendu_par_l_application_se_resout",
     "test_le_nom_reel_de_la_base_se_resout_aussi"
@@ -5133,7 +5136,7 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 5
+   "total": 6
   },
   "store": "containerd",
   "verdict": "VALIDE"
