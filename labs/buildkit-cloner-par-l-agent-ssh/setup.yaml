@@ -93,6 +93,20 @@
         - "{{ atelier }}/serveur/depot-git.sh"
         - "{{ atelier }}/depot-git.sh"
 
+    - name: Noter si l'image de base était absente, pour la rendre au nettoyage
+      # Le serveur Git et le Dockerfile de départ tirent cette image. Sur une
+      # machine qui ne la portait pas, le nettoyage doit la retirer ; sur une
+      # machine qui la portait déjà, il doit la laisser. La marque n'est jamais
+      # effacée ici : un setup rejoué sans nettoyage trouverait l'image et
+      # oublierait qu'elle vient du lab.
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if ! docker image inspect '{{ alpine }}' >/dev/null 2>&1; then
+            : > /var/tmp/dsoxlab-buildkit-cloner-par-l-agent-ssh.socle-a-rendre
+          fi
+      changed_when: false
+
     - name: Lancer le serveur Git privé
       ansible.builtin.shell:
         cmd: |
