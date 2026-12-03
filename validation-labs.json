@@ -59,6 +59,71 @@
   "store": "containerd",
   "verdict": "VALIDE"
  },
+ "buildkit-cloner-par-l-agent-ssh": {
+  "apres": {
+   "echecs": [],
+   "passed": 5,
+   "recorded": true,
+   "score": 100,
+   "skipped": 0,
+   "status": "passed",
+   "total": 5
+  },
+  "avant": {
+   "echecs": [
+    "test_aucune_cle_privee_dans_l_image",
+    "test_l_image_rend_le_module_du_depot",
+    "test_la_cle_n_est_plus_dans_le_contexte",
+    "test_le_build_refuse_de_partir_sans_agent",
+    "test_reconstruit_sur_un_depot_neuf_avec_l_agent"
+   ],
+   "passed": 0,
+   "recorded": true,
+   "score": 0,
+   "skipped": 0,
+   "status": "failed",
+   "total": 5
+  },
+  "date": "2026-12-03",
+  "docker": "29.9.2",
+  "duree_s": 70,
+  "ecarts": [],
+  "etapes": [
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/5",
+   "après la solution : 5/5",
+   "après clean et run : 0/5",
+   "moteur rendu intact"
+  ],
+  "horodatage": "2026-12-03T11:32:20+01:00",
+  "host": "docker.lab",
+  "id": "buildkit-cloner-par-l-agent-ssh",
+  "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-buildkit-cloner-par-l-agent-ssh.log",
+  "moteurs": {
+   "docker.lab": {
+    "docker": "29.9.2",
+    "store": "containerd"
+   }
+  },
+  "raisons": [],
+  "rejeu": {
+   "echecs": [
+    "test_aucune_cle_privee_dans_l_image",
+    "test_l_image_rend_le_module_du_depot",
+    "test_la_cle_n_est_plus_dans_le_contexte",
+    "test_le_build_refuse_de_partir_sans_agent",
+    "test_reconstruit_sur_un_depot_neuf_avec_l_agent"
+   ],
+   "passed": 0,
+   "recorded": true,
+   "score": 0,
+   "skipped": 0,
+   "status": "failed",
+   "total": 5
+  },
+  "store": "containerd",
+  "verdict": "VALIDE"
+ },
  "buildkit-secret-de-build": {
   "apres": {
    "echecs": [],
@@ -197,6 +262,71 @@
    "skipped": 0,
    "status": "failed",
    "total": 11
+  },
+  "store": "containerd",
+  "verdict": "VALIDE"
+ },
+ "ci-tester-une-stack-compose": {
+  "apres": {
+   "echecs": [],
+   "passed": 5,
+   "recorded": true,
+   "score": 100,
+   "skipped": 0,
+   "status": "passed",
+   "total": 5
+  },
+  "avant": {
+   "echecs": [
+    "test_deux_jobs_simultanes_passent",
+    "test_rien_ne_reste_apres_les_jobs",
+    "test_un_arbre_modifie_est_refuse",
+    "test_un_commit_sain_passe_et_teste_sa_valeur",
+    "test_un_test_qui_echoue_fait_echouer_le_job"
+   ],
+   "passed": 0,
+   "recorded": true,
+   "score": 0,
+   "skipped": 0,
+   "status": "failed",
+   "total": 5
+  },
+  "date": "2026-12-03",
+  "docker": "29.9.2",
+  "duree_s": 266,
+  "ecarts": [],
+  "etapes": [
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/5",
+   "après la solution : 5/5",
+   "après clean et run : 0/5",
+   "moteur rendu intact"
+  ],
+  "horodatage": "2026-12-03T11:36:50+01:00",
+  "host": "docker.lab",
+  "id": "ci-tester-une-stack-compose",
+  "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-ci-tester-une-stack-compose.log",
+  "moteurs": {
+   "docker.lab": {
+    "docker": "29.9.2",
+    "store": "containerd"
+   }
+  },
+  "raisons": [],
+  "rejeu": {
+   "echecs": [
+    "test_deux_jobs_simultanes_passent",
+    "test_rien_ne_reste_apres_les_jobs",
+    "test_un_arbre_modifie_est_refuse",
+    "test_un_commit_sain_passe_et_teste_sa_valeur",
+    "test_un_test_qui_echoue_fait_echouer_le_job"
+   ],
+   "passed": 0,
+   "recorded": true,
+   "score": 0,
+   "skipped": 0,
+   "status": "failed",
+   "total": 5
   },
   "store": "containerd",
   "verdict": "VALIDE"
@@ -2894,18 +3024,20 @@
  "epreuve-mettre-un-service-en-marche": {
   "apres": {
    "echecs": [],
-   "passed": 5,
+   "passed": 6,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 5
+   "total": 6
   },
   "avant": {
    "echecs": [
     "test_l_ancien_conteneur_homonyme_a_disparu",
     "test_la_prediction_annonce_le_programme_et_les_arguments_effectifs",
     "test_le_moteur_tourne_est_active_et_le_compte_lui_parle",
+    "test_le_service_tourne_et_rend_la_valeur_demandee",
+    "test_le_service_tourne_sous_les_limites_demandees",
     "test_le_temoin_est_conserve_arrete_et_ses_journaux_lisibles"
    ],
    "passed": 0,
@@ -2913,19 +3045,20 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 5
+   "total": 6
   },
-  "date": "2026-11-03",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 76,
+  "duree_s": 80,
   "ecarts": [],
   "etapes": [
-   "état photographié : 9 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/5",
-   "après la solution : 5/5",
-   "après clean et run : 0/5",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/6",
+   "après la solution : 6/6",
+   "après clean et run : 0/6",
    "moteur rendu intact"
   ],
+  "horodatage": "2026-12-03T11:41:16+01:00",
   "host": "docker.lab",
   "id": "epreuve-mettre-un-service-en-marche",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-epreuve-mettre-un-service-en-marche.log",
@@ -2941,6 +3074,8 @@
     "test_l_ancien_conteneur_homonyme_a_disparu",
     "test_la_prediction_annonce_le_programme_et_les_arguments_effectifs",
     "test_le_moteur_tourne_est_active_et_le_compte_lui_parle",
+    "test_le_service_tourne_et_rend_la_valeur_demandee",
+    "test_le_service_tourne_sous_les_limites_demandees",
     "test_le_temoin_est_conserve_arrete_et_ses_journaux_lisibles"
    ],
    "passed": 0,
@@ -2948,7 +3083,7 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 5
+   "total": 6
   },
   "store": "containerd",
   "verdict": "VALIDE"
@@ -3456,6 +3591,69 @@
    "skipped": 0,
    "status": "failed",
    "total": 4
+  },
+  "store": "containerd",
+  "verdict": "VALIDE"
+ },
+ "images-compiler-en-croise-multi-architecture": {
+  "apres": {
+   "echecs": [],
+   "passed": 5,
+   "recorded": true,
+   "score": 100,
+   "skipped": 0,
+   "status": "passed",
+   "total": 5
+  },
+  "avant": {
+   "echecs": [
+    "test_chaque_binaire_est_de_son_architecture",
+    "test_l_index_porte_amd64_et_arm64",
+    "test_la_variante_amd64_s_execute",
+    "test_reconstruit_en_croise_sans_emulation"
+   ],
+   "passed": 0,
+   "recorded": true,
+   "score": 0,
+   "skipped": 0,
+   "status": "failed",
+   "total": 5
+  },
+  "date": "2026-12-03",
+  "docker": "29.9.2",
+  "duree_s": 199,
+  "ecarts": [],
+  "etapes": [
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/5",
+   "après la solution : 5/5",
+   "après clean et run : 0/5",
+   "moteur rendu intact"
+  ],
+  "horodatage": "2026-12-03T11:33:30+01:00",
+  "host": "docker.lab",
+  "id": "images-compiler-en-croise-multi-architecture",
+  "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-images-compiler-en-croise-multi-architecture.log",
+  "moteurs": {
+   "docker.lab": {
+    "docker": "29.9.2",
+    "store": "containerd"
+   }
+  },
+  "raisons": [],
+  "rejeu": {
+   "echecs": [
+    "test_chaque_binaire_est_de_son_architecture",
+    "test_l_index_porte_amd64_et_arm64",
+    "test_la_variante_amd64_s_execute",
+    "test_reconstruit_en_croise_sans_emulation"
+   ],
+   "passed": 0,
+   "recorded": true,
+   "score": 0,
+   "skipped": 0,
+   "status": "failed",
+   "total": 5
   },
   "store": "containerd",
   "verdict": "VALIDE"
