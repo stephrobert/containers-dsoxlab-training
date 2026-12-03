@@ -32,6 +32,17 @@
           fi
       changed_when: false
 
+    - name: Rendre alpine:3.24.3, et seulement si elle était absente
+      # Après les conteneurs qui l'utilisent : sinon `image rm -f` ne
+      # retire que le tag.
+      ansible.builtin.shell: |
+        if ! command -v docker >/dev/null 2>&1; then exit 0; fi
+        if test -e '/var/tmp/dsoxlab-images-identifier-image.alpine-a-rendre'; then
+          docker image rm -f 'alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' >/dev/null 2>&1 || true
+          rm -f '/var/tmp/dsoxlab-images-identifier-image.alpine-a-rendre'
+        fi
+      changed_when: false
+
     - name: Retirer le répertoire de travail et la réponse de l'apprenant
       ansible.builtin.file:
         path: /opt/lab-images

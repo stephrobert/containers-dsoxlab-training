@@ -3,7 +3,7 @@
 La leçon crée une autorité, sert un registre en TLS et l'accepte côté Docker.
 Ce cours provoque les refus un par un : une adresse qui n'est pas la boucle
 locale, un certificat sans nom, une clé qui n'est pas la bonne, un fichier mal
-rangé, et une date qui approche.
+rangé, et une date qui approche ou qui est passée.
 
 Vous travaillez dans `~/essai-tls`, sur le registre `essai-reg` et le port
 15950. Le challenge porte sur `registry-tls.lab.test` et le port 15443 : n'y
@@ -61,7 +61,8 @@ docker rmi 127.0.0.1:15950/essai:1 > /dev/null
 server gave HTTP response to HTTPS client
 ```
 
-Docker accepte le HTTP simple sur la boucle locale et nulle part ailleurs. Un
+Docker accepte le HTTP simple sur la boucle locale **par défaut**, et
+ailleurs seulement si une exception `insecure-registries` le déclare. Un
 essai réussi sur `127.0.0.1` ne dit donc rien de ce qui se passera depuis une
 autre machine.
 
@@ -162,6 +163,22 @@ tel quel dans une surveillance. La dernière forme interroge le service en
 marche, et non le fichier : c'est elle qui voit un certificat renouvelé mais
 pas encore servi.
 
+Servez maintenant un certificat dont la date est déjà passée :
+
+```bash
+openssl x509 -req -in bon.csr -CA ac.crt -CAkey ac.key -CAcreateserial -out vieux.crt -extfile bon.ext -not_before 20250101000000Z -not_after 20250102000000Z 2> /dev/null
+sert vieux.crt bon.key; tire | cut -d: -f1,2
+```
+
+```text
+x509: certificate has expired or is not yet valid
+```
+
+La leçon contrôle la date du fichier. Ce que ce cas ajoute : le registre
+démarre sans rien dire avec un certificat expiré, et c'est le client qui
+refuse. Seule une surveillance comme la précédente le voit avant les
+utilisateurs.
+
 ## 🧹 Nettoyage
 
 ```bash
@@ -189,11 +206,11 @@ dsoxlab check registry-locale-tls
 ```text
 ╭─ Résultat : registry-locale-tls ──╮
 │  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests  │
+│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
 ╰───────────────────────────────────╯
 ```
 
-0 sur 3 : c'est le résultat attendu. Le challenge est prêt.
+0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 

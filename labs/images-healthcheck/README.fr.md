@@ -56,9 +56,11 @@ running unhealthy
 137
 ```
 
-Zéro veut dire sain, tout le reste veut dire malade. Le code exact reste dans
-le journal : 137 est celui d'une sonde tuée, ce qui n'est pas la même panne
-qu'un 1.
+Zéro veut dire sain, tout le reste veut dire malade. Ce que la leçon ne montre
+pas : l'état ne garde pas le code, mais le journal de la sonde le garde. Ici,
+137 vient seulement de l'`exit 137` de la commande. Une sonde que Docker arrête
+parce qu'elle dépasse `--health-timeout` porte un autre code, -1, avec la
+sortie `Health check exceeded timeout`.
 
 ## 👤 Exercice 2 : le compte qui joue la sonde
 

@@ -1,4 +1,4 @@
-"""Tests fonctionnels du lab images-tester-le-contrat : six contrôles de poids égal.
+"""Tests fonctionnels du lab images-tester-le-contrat : sept contrôles de poids égal.
 
 CE QUE CE LAB NOTE, ET CE QU'IL NE NOTE PAS. Il ne note pas une image : il note
 un SCRIPT, `tester-contrat.sh`, que l'apprenant écrit. Chaque contrôle JOUE ce
@@ -10,8 +10,13 @@ accepte tout, un script qui rend toujours 1 refuse tout, et une seule image ne
 distingue ni l'un ni l'autre d'un vrai test. Le jeu mêle donc une image
 conforme et des images cassées de natures différentes : démarrage, configuration,
 privilèges, arrêt. Un script qui ne contrôle que le démarrage passe le premier
-groupe et échoue aux trois autres, ce qui fait six notes distinctes plutôt
+groupe et échoue aux autres, ce qui fait sept notes distinctes plutôt
 qu'un tout-ou-rien.
+
+UNE IMAGE PAR DEMANDE DE L'ÉNONCÉ. Chaque demande du contrat a son image
+cassée, y compris celles qu'un script qui ne lit que les codes de sortie
+laisserait passer : le message qui nomme la variable, la durée de l'arrêt,
+le code 201 et le numéro suivant de `POST /ticket`.
 
 LES IMAGES QUE L'APPRENANT N'A PAS VUES sont construites ICI, au moment de
 noter, à partir de l'image conforme : une ligne ou deux de Dockerfile par
@@ -69,6 +74,14 @@ VARIANTES: dict[str, str] = {
         "RUN sed -i 's/sys.exit(64)/sys.exit(0)/' /app/guichet.py\n"
         "USER 10042\n"
     ),
+    # Le service s'arrête en erreur, avec le code 64, mais son message ne nomme
+    # plus la variable : l'exploitant ne sait pas quoi corriger.
+    "message-muet": (
+        "USER root\n"
+        "RUN sed -i 's/la variable GUICHET_SITE est obligatoire/configuration incomplete/' "
+        "/app/guichet.py\n"
+        "USER 10042\n"
+    ),
     # Le service ne vérifie plus la variable obligatoire.
     "sans-verification": (
         "USER root\n"
@@ -91,6 +104,31 @@ VARIANTES: dict[str, str] = {
         "USER root\n"
         "RUN sed -i 's/signal.signal(signal.SIGTERM, fermer)/"
         "signal.signal(signal.SIGTERM, signal.SIG_IGN)/' /app/guichet.py\n"
+        "USER 10042\n"
+    ),
+    # Le programme s'arrête proprement, avec le code 0 et son compteur, mais au
+    # bout de six secondes : le code de sortie seul ne le distingue pas d'une
+    # image saine, seule la durée de `docker stop` le trahit.
+    "arret-lent": (
+        "USER root\n"
+        "RUN sed -i -e 's/^import signal$/import signal\\nimport time/' "
+        "-e 's/^def fermer(signum, frame):$/def fermer(signum, frame):\\n    time.sleep(6)/' "
+        "/app/guichet.py\n"
+        "USER 10042\n"
+    ),
+    # `POST /ticket` délivre bien le ticket, mais répond 200 au lieu de 201.
+    "ticket-200": (
+        "USER root\n"
+        "RUN sed -i 's/self.repondre(201, str(numero))/self.repondre(200, str(numero))/' "
+        "/app/guichet.py\n"
+        "USER 10042\n"
+    ),
+    # `POST /ticket` répond 201, mais rend toujours le numéro 1 : `GET /tickets`
+    # compte juste, le numéro délivré, lui, ne suit pas.
+    "numero-fixe": (
+        "USER root\n"
+        "RUN sed -i 's/self.repondre(201, str(numero))/self.repondre(201, \"1\")/' "
+        "/app/guichet.py\n"
         "USER 10042\n"
     ),
     # Le programme s'arrête vite et proprement, mais écrit un compteur faux :
@@ -272,8 +310,9 @@ def test_le_script_refuse_une_image_qui_ne_demarre_pas_ou_n_est_pas_joignable(
 def test_le_script_refuse_une_configuration_mal_verifiee(host, jeu) -> None:
     """Une variable obligatoire absente doit arrêter le service, vite, avec un code.
 
-    Deux défauts de nature différente. Le premier signale l'erreur et sort avec
-    le code 0 : pour un orchestrateur, tout s'est bien passé. Le second ne vérifie
+    Trois défauts de nature différente. Le premier signale l'erreur et sort avec
+    le code 0 : pour un orchestrateur, tout s'est bien passé. Le deuxième sort en
+    erreur, mais son message ne nomme pas la variable. Le troisième ne vérifie
     plus rien et démarre sans la variable. Le script doit distinguer un arrêt en
     erreur d'un arrêt réussi, et un service qui tourne alors qu'il ne devrait
     pas.
@@ -283,6 +322,11 @@ def test_le_script_refuse_une_configuration_mal_verifiee(host, jeu) -> None:
         host, jeu["config-silencieuse"],
         "it reports the configuration error but exits 0",
         "il signale l'erreur de configuration mais sort avec le code 0",
+    )
+    _doit_refuser(
+        host, jeu["message-muet"],
+        "it exits 64 but its message does not name the variable",
+        "il sort en 64 mais son message ne nomme pas la variable",
     )
     _doit_refuser(
         host, jeu["sans-verification"],
@@ -316,7 +360,8 @@ def test_le_script_refuse_une_image_qui_s_arrete_mal(host, jeu) -> None:
     """Un arrêt propre est rapide ET sans perte : deux défauts, deux mesures.
 
     La première image ignore SIGTERM : `docker stop` attend dix secondes, puis
-    tue le conteneur (code 137). La seconde s'arrête en une fraction de seconde
+    tue le conteneur (code 137). La deuxième s'arrête en 0, compteur écrit, mais
+    au bout de six secondes : seule la durée la trahit. La troisième s'arrête en une fraction de seconde
     avec le code 0, mais écrit un compteur faux : les tickets délivrés
     disparaissent au redémarrage. Seul un contrôle qui relance l'image sur les
     mêmes données la voit, et le code de sortie ne suffit pas à la distinguer
@@ -329,9 +374,36 @@ def test_le_script_refuse_une_image_qui_s_arrete_mal(host, jeu) -> None:
         "elle ignore SIGTERM et se fait tuer à la fin du délai de grâce",
     )
     _doit_refuser(
+        host, jeu["arret-lent"],
+        "it stops with code 0 but takes six seconds",
+        "elle s'arrête en 0 mais met six secondes",
+    )
+    _doit_refuser(
         host, jeu["arret-sans-ecriture"],
         "it stops cleanly but loses its counter",
         "elle s'arrête proprement mais perd son compteur",
+    )
+
+
+def test_le_script_refuse_une_image_qui_fait_mal_son_travail(host, jeu) -> None:
+    """`POST /ticket` répond 201 et délivre le numéro suivant.
+
+    Deux défauts que `curl -f` ne voit pas. La première image délivre le ticket
+    mais répond 200 : un client qui attend 201 croit à un échec. La seconde
+    répond 201 mais rend toujours le numéro 1, alors que `GET /tickets` compte
+    juste : seul un script qui délivre deux tickets et lit le second numéro la
+    voit.
+    """
+    _exiger_conforme_acceptee(host)
+    _doit_refuser(
+        host, jeu["ticket-200"],
+        "POST /ticket answers 200 instead of 201",
+        "POST /ticket répond 200 au lieu de 201",
+    )
+    _doit_refuser(
+        host, jeu["numero-fixe"],
+        "POST /ticket always hands out number 1",
+        "POST /ticket délivre toujours le numéro 1",
     )
 
 

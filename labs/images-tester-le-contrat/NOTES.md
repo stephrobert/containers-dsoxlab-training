@@ -59,5 +59,5 @@ particulière.
 
 ## L'état de départ est la règle du dépôt
 
-Le script n'existe pas, donc les six contrôles sont faux avant tout travail. Une
+Le script n'existe pas, donc les sept contrôles sont faux avant tout travail. Une
 tâche du setup vérifie que les deux images existent et qu'aucun script n'est là.

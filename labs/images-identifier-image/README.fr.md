@@ -107,8 +107,10 @@ deux
 ```
 
 Les majuscules et le tag vide sont refusés. Sans tag, Docker cherche `latest`,
-et non le seul tag présent. Le dernier essai réussit : quand un digest est
-donné, le tag qui le précède n'est pas vérifié. Ne vous fiez pas à la partie
+et non le seul tag présent. Le dernier essai réussit : avec le magasin
+containerd, `.Id` est le digest de l'index de l'image, donc `nom:tag@<Id>` est
+une référence par digest. Quand un digest est donné, le tag qui le précède
+n'est pas vérifié. Ne vous fiez pas à la partie
 lisible d'une telle référence.
 
 ## 🔁 Exercice 4 : reconstruire change l'identité

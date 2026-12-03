@@ -168,7 +168,9 @@ target stage "rien" could not be found
 
 La construction réussit sans avoir joué l'étape en échec. Un contrôle placé
 dans une étape ne protège que si la suite en dépend, ou si vous la construisez
-par `--target`.
+par `--target`. La leçon montre déjà ces deux premiers cas. L'apport de cet
+exercice est le dernier : une faute de frappe dans `--target` n'est pas
+ignorée, la construction s'arrête et nomme l'étape introuvable.
 
 ## 🧹 Nettoyage
 

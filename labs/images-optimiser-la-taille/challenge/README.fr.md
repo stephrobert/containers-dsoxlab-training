@@ -1,18 +1,16 @@
-# Une couche qui pèse sept fois son contenu
+# Une image qui porte son catalogue trois fois
 
 ## La situation
 
-Une image occupe 101 Mo de **place sur le disque** pour une application qui en
-occupe six. On entre dedans pour comprendre, et on ne trouve rien : le cache de
-fabrication n'y est pas, les artefacts utiles sont là, le conteneur est juste.
+Une application sert un catalogue d'environ 24 Mo, adapté au site où elle
+tourne. Son image pèse pourtant bien plus que son socle et son catalogue réunis.
 
-Le Dockerfile, lui, nettoie bien. On le relit trois fois sans rien voir, parce
-qu'il n'y a rien à voir : le nettoyage est simplement **une instruction trop
-tard**.
+On entre dedans pour comprendre, et on ne trouve rien d'anormal : un catalogue,
+au bon site, et le programme qui le sert. Le Dockerfile ne télécharge rien, ne
+fabrique rien et n'a aucun cache à nettoyer. La règle de la leçon, nettoyer dans
+la même instruction, ne trouve donc rien à corriger ici.
 
-Et la couche qui les porte pèse **44 Mo** selon `docker history`, sept fois les
-6 Mo qu'elle livre. Cette place est occupée sur chaque disque qui tire l'image,
-et la supprimer plus tard ne la sort pas de la couche.
+Les mégaoctets sont ailleurs. À vous de trouver où.
 
 ## Ce qui est demandé
 
@@ -20,62 +18,59 @@ Sur `docker.lab`, une Debian 13 jetable, moteur en service. Le contexte est dans
 `/opt/lab-taille/appli` :
 
 ```text
-Dockerfile      il MARCHE, et l'image pèse sept fois son contenu
-attendus.txt    les trois artefacts que l'application utilise
-src/main.sh     le code, qui imprime un jeton et l'empreinte de fabrication
+Dockerfile      il MARCHE, et l'image pèse bien plus que son contenu
+catalogue.txt   le catalogue, marqué @@SITE@@ là où le nom du site va
+main.sh         le code, qui imprime un jeton et la première ligne du catalogue
 ```
 
-**Commencez par construire et peser.** Puis entrez dans l'image : le cache de
-fabrication n'y est pas, les artefacts y sont. Pesez enfin **chaque couche**.
+Le site est noté dans `/opt/lab-taille/site`. L'énoncé est aussi déposé dans
+`/opt/MISSION.md`.
 
-L'énoncé est aussi déposé dans `/opt/MISSION.md`.
+**Commencez par construire le Dockerfile tel quel sous le nom `appli:legere`,
+et par peser.** Comparez ce que `/opt/app` occupe dans le conteneur avec ce que
+pèsent les couches posées au-dessus du socle `lab-taille:1.0`.
 
-### 1. L'image doit fonctionner et porter ses artefacts
+Puis corrigez, et reconstruisez `appli:legere`.
 
-`appli:legere` doit imprimer son jeton **et** une empreinte de fabrication, et
-porter les trois artefacts de `attendus.txt`.
+### 1. L'image sert le catalogue du site
+
+`appli:legere` imprime son jeton, et porte `/opt/app/catalogue.txt` adapté au
+site : chaque marque `@@SITE@@` remplacée par son nom, comme le fait le
+Dockerfile de départ.
 
 Ce contrôle existe pour une raison précise : le moyen le plus rapide d'alléger
-une image est de ne plus rien y mettre. L'empreinte prouve en outre que la
-fabrication a bien eu lieu **dans cette image**.
+cette image est de ne plus adapter le catalogue, ou de ne plus le copier.
 
-### 2. Aucune couche ne doit porter le cache
+### 2. Elle ne porte aucun fichier lourd que l'application ne lit pas
 
-C'est le cœur du lab, et la mesure qui le rend visible.
+L'application lit `catalogue.txt` et `main.sh`. Un fichier léger de plus est
+toléré. Un fichier lourd de plus, visible dans `/opt/app`, est refusé.
 
-Le conteneur ne montre rien : une couche ultérieure supprime le cache, donc il
-est introuvable dans l'image assemblée. Il est pourtant là, **dans une couche**,
-et il est téléchargé avec elle.
+### 3. Elle ne porte aucun fichier deux fois
 
-Mesuré sur cette machine : **44 Mo** de couche pour un nettoyage joué une
-instruction trop tard, **6,3 Mo** quand il est joué dans la même.
+Les couches posées au-dessus du socle ne doivent pas peser plus que ce que
+`/opt/app` contient, à une marge près.
 
-### 3. La taille totale doit rester proche du nécessaire
+Le conteneur ne montre rien de ce poids : il ne voit que la dernière version de
+chaque fichier. L'image, elle, emporte toutes les couches, et chacune pèse sur
+chaque disque qui la tire.
 
-Deux mesures plutôt qu'une, et elles ne disent pas la même chose.
+Le seuil est **calculé** : `/opt/app` est pesé dans l'image au moment du
+contrôle. Rien n'est écrit dans le dépôt.
 
-Une couche peut rester sous son plafond pendant que plusieurs, ensemble, pèsent
-le double du nécessaire : un cache écrit en deux fois, ou un second
-téléchargement, se répartit sans jamais faire une grosse couche.
+### 4. Elle dérive toujours du socle
 
-Le seuil est **calculé** : le socle est pesé, les artefacts aussi. Rien n'est
-écrit dans le dépôt.
+Aplatir l'image (`docker export` puis `docker import`) la range dans une seule
+couche, sans copie en trop. C'est refusé.
 
-### 4. L'image doit toujours dériver du socle
-
-Aplatir l'image donne la bonne taille, et c'est refusé.
-
-Mesuré ici : 25,5 Mo en `DISK USAGE`, en **une** couche, soit le poids de la
-bonne écriture à 0,1 Mo près. Les deux contrôles de pesée seraient verts.
-
-Et elle ne partage plus aucune couche avec son socle. Les couches communes sont
-ce qui fait qu'un dépôt ne stocke le socle qu'une fois, et qu'un poste qui l'a
-déjà ne télécharge que la différence. Une image aplatie est stockée et
-transférée **en entier**, pour chaque variante.
+Une image aplatie ne partage plus aucune couche avec son socle. Les couches
+communes sont ce qui fait qu'un dépôt ne stocke le socle qu'une fois, et qu'un
+poste qui l'a déjà ne télécharge que la différence. Une image aplatie est
+stockée et transférée **en entier**, pour chaque variante.
 
 **La taille se gagne dans les instructions, pas après coup.**
 
 ### Ce qui n'est pas noté
 
-La commande que vous avez tapée. Le nettoyage peut s'écrire de plusieurs façons
-tant qu'il a lieu dans l'instruction qui a créé ce qu'il retire.
+La façon de corriger. Plusieurs écritures donnent le même état : ce sont
+l'image et ses couches qui sont contrôlées.

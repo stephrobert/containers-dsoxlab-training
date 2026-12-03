@@ -49,6 +49,16 @@
         fi
       changed_when: false
 
+    - name: Noter si alpine:3.24.3 était absente
+      # Le cours tire alpine. Le lab ne rend que ce qu'il a trouvé absent. Jamais
+      # effacée ici : un setup rejoué sans nettoyage trouverait l'image et
+      # oublierait qu'elle vient du lab.
+      ansible.builtin.shell: |
+        if ! docker image inspect 'alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' >/dev/null 2>&1; then
+          : > '/var/tmp/dsoxlab-images-tester-le-contrat.alpine-a-rendre'
+        fi
+      changed_when: false
+
     - name: Repartir d'une table rase, un passage précédent a pu laisser ses images
       ansible.builtin.shell:
         cmd: >

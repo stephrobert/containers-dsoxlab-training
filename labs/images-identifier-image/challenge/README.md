@@ -63,8 +63,9 @@ graded, not the layout.
 
 ### What is not looked at
 
-**No command is graded.** `docker image inspect`, `skopeo inspect` or a read of
-the image store all reach the same state. A route different from ours that
+**No command is graded.** The expected digest is the one the Docker daemon of
+this machine reports. A tool that rebuilds the manifest, such as `skopeo`,
+may compute another one. A route different from ours that
 reaches the same result is worth just as much.
 
 A `LABEL org.opencontainers.image.version` proves nothing either: both images

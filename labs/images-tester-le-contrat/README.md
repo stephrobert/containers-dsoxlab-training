@@ -127,7 +127,9 @@ timeout: 124
 
 `docker wait` prints the container's code, and `timeout` returns 124 when it
 had to cut. These are two pieces of information: "it stopped with 4" and "it
-did not stop". Read both.
+did not stop". The lesson already bounds the wait. What this exercise adds:
+read both codes separately, because a script that keeps only `timeout`'s code
+takes a container that exited with 4 for one that finished.
 
 ## 🧹 Exercise 5: debris left behind
 
@@ -186,11 +188,11 @@ dsoxlab check images-tester-le-contrat
 ```text
 ╭─ Result: images-tester-le-contrat ─╮
 │  0 / 100 pts                       │
-│  ░░░░░░░░░░░░░░░░░░░░  0/6 tests   │
+│  ░░░░░░░░░░░░░░░░░░░░  0/7 tests   │
 ╰────────────────────────────────────╯
 ```
 
-0 out of 6: that is the expected result. The challenge is ready.
+0 out of 7: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 

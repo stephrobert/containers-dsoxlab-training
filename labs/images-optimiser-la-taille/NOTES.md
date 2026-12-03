@@ -2,116 +2,79 @@
 
 ## Ce que ce lab éprouve
 
-Qu'une couche garde ce qu'une couche **suivante** supprime, et que le conteneur
-ne montre rien de ce poids. Le cache n'y est pas visible, les artefacts utiles y
-sont, le comportement est juste. Le défaut ne se voit qu'à la pesée.
+Qu'une image peut porter plusieurs fois le même fichier sans que le conteneur
+le montre. Le challenge pose deux causes, et aucune n'est celle que la leçon
+corrige (un nettoyage joué une instruction trop tard) :
+
+- un `RUN sed -i` adapte le catalogue au site APRÈS sa copie : la couche du
+  `RUN` enregistre le fichier entier une seconde fois, pour une ligne changée ;
+- `COPY .` emporte `catalogue.txt.orig`, une copie laissée dans le contexte.
+
+Le conteneur est juste : un catalogue visible, au bon site. Le défaut ne se
+voit qu'à la pesée des couches. Le cours fait pratiquer `chown` après copie,
+contexte trop large et lien physique : l'apprenant a les gestes, il doit
+reconnaître le mécanisme dans une instruction qu'aucun exercice ne montre.
 
 ## Mesuré avant d'être écrit
 
-Sur `docker.lab`, le 2026-10-30, le même travail sous trois formes :
+Sur `docker.lab`, le 2026-12-03, Docker 29.9.2, magasin containerd. Le
+catalogue pèse 24,3 Mo (18 Mo tirés au hasard, encodés en base64).
 
-Mesuré le 2026-11-03 sur Docker 29.9.2, magasin containerd. **La colonne
-compte**, et c'est tout le sujet : `DISK USAGE` additionne le contenu
-compressé et les couches décompressées, là où `docker history` ne donne que le
-décompressé.
+| Forme | Couches ajoutées (`docker history`) | `/opt/app` (`du`) | `DISK USAGE` |
+| --- | --- | --- | --- |
+| Dockerfile de départ | 48,7 Mo (`COPY .`) + 24,3 Mo (`RUN sed`) | 47,5 Mo | 141 Mo |
+| contexte corrigé avant le build | 24,3 Mo (`COPY .`) | 23,8 Mo | 55,7 Mo |
+| étapes, mais `COPY .` gardé | 48,7 Mo | 47,5 Mo | 98,4 Mo |
+| aplatie | une couche de 33,4 Mo | 23,8 Mo | 55,7 Mo |
 
-| Forme | `DISK USAGE` | Couches | Couche ajoutée (`history`) | Plus grosse couche |
-| --- | --- | --- | --- | --- |
-| nettoyage une instruction trop tard | 101,1 Mo | 6 | **44,1 Mo** | 44,1 Mo |
-| nettoyage dans la même instruction | 25,6 Mo | 5 | 6,31 Mo | 9,08 Mo |
-| la seconde, aplatie | 25,5 Mo | **1** | sans objet | 15,4 Mo |
+Le socle `lab-taille:1.0` pèse 13 Mo en `DISK USAGE` : alpine (9,08 Mo) et une
+couche de 12,3 kB.
 
-Le socle `lab-taille:1.0` pèse 13,0 Mo en `DISK USAGE` sur 3 couches, et
-`/opt/app` occupe 6,3 Mo dans l'image. La couche fautive fait donc **sept fois**
-ce qu'elle livre, et ce rapport ne met en jeu qu'une seule colonne : il est
-stable quand le moteur change.
+## Les quatre contrôles
 
-Les trois produisent un conteneur identique. Et les deux fausses réponses ont
-été **éprouvées** : le Dockerfile de départ rend **2/4**, refusé par les deux
-pesées ; l'image aplatie rend **2/4** aussi, refusée par le partage de couches
-et par la pesée par couche.
+1. L'image imprime son jeton, et le catalogue a l'empreinte relevée par le
+   setup après adaptation au site. L'empreinte est calculée par le contrôle,
+   dans l'image.
+2. Aucun fichier de plus de 100 kB que l'application ne lit pas dans
+   `/opt/app`. Un Dockerfile ou un `.dockerignore` copiés par `COPY .` sont
+   tolérés : ils ne pèsent rien.
+3. Les couches ajoutées au socle pèsent au plus 1,3 fois ce que `/opt/app`
+   contient. La bonne écriture est à 1,0, le fichier porté deux fois à 1,5
+   (73 Mo pour 47,5) ou 2,0 (48,7 Mo pour 24,3 sans la copie de sauvegarde).
+   La référence est ce que l'image contient : une copie visible est le
+   travail du contrôle 2, celui-ci ne voit que ce qui est porté sans être
+   visible.
+4. Les couches du socle sont le préfixe de celles de l'image : une image
+   aplatie est refusée.
 
-## Pourquoi quatre contrôles, et pourquoi deux pesées
+Aucun seuil absolu n'est écrit : le contrôle 3 pèse `/opt/app` dans l'image au
+moment de la notation.
 
-Une couche peut rester sous son plafond pendant que plusieurs, ensemble, pèsent
-le double du nécessaire : un cache écrit en deux fois, ou un second
-téléchargement, se répartit sans jamais faire une grosse couche. La pesée
-d'ensemble l'attrape, la pesée par couche attrape le nettoyage tardif. Les deux
-sont nécessaires.
+## Les fausses solutions jouées
 
-Le premier contrôle, lui, existe parce que **le moyen le plus rapide d'alléger
-une image est de ne plus rien y mettre**. L'empreinte, tirée au hasard par
-l'outil de fabrication au moment où il tourne, prouve que la fabrication a eu
-lieu dans cette image.
+Le 2026-12-03, sur `docker.lab`, chacune refusée par le contrôle qui nomme sa
+cause :
 
-## Pourquoi le quatrième contrôle refuse l'aplatissement
+| Fausse solution | Note | Refusée par |
+| --- | --- | --- |
+| Dockerfile de départ | 2/4 | contrôles 2 et 3 |
+| `.dockerignore` seul, `RUN sed` gardé | 3/4 | contrôle 3 |
+| étapes de construction, `COPY .` gardé | 3/4 | contrôle 2 |
+| bonne image aplatie | 3/4 | contrôle 4 |
+| catalogue copié sans adaptation | 3/4 | contrôle 1 |
 
-Il donne la bonne taille, et c'est bien le problème : les deux pesées seraient
-vertes.
-
-Les couches communes sont ce qui fait qu'un dépôt ne stocke le socle qu'une
-fois, et qu'un poste qui l'a déjà ne télécharge que la différence. Une image
-aplatie est stockée et transférée en entier, pour chaque variante : le gain
-affiché est rendu au centuple. Le contrôle compare donc les couches du socle au
-préfixe de celles de l'image.
-
-## Un message qui accusait la mauvaise cause, et sa correction
-
-Sur une image aplatie, la pesée par couche échoue aussi, puisque l'unique
-couche porte tout. Le verdict était juste, et le message disait « cette couche
-porte le cache », ce qui est **faux** : le cache n'y est pas.
-
-Le contrôle regarde donc maintenant le partage de couches avant de conclure, et
-dit alors que l'image a été aplatie, en renvoyant au contrôle qui en traite. Un
-message qui nomme la mauvaise cause envoie chercher au mauvais endroit, et c'est
-exactement ce que ce catalogue reproche au message du lab voisin sur le
-contexte.
-
-## Aucun seuil n'est écrit
-
-Les contrôles pèsent le socle, puis les artefacts **dans l'image**, et
-acceptent le socle plus deux fois les artefacts. Une valeur en dur serait fausse
-dès que le socle change de version, et le lab refuserait alors un travail
-correct.
-
-La marge est large à dessein : la mesure donne 6,3 Mo pour la bonne écriture
-contre 44 pour l'autre. Le seuil ne départage pas des cas limites, il sépare
-deux mondes.
-
-## Un défaut de sonde, attrapé par le cycle
-
-Le premier jet lisait les couches avec un format Go écrit **nu** dans la
-commande : `{{range .RootFS.Layers}}...` contient des espaces, le shell le
-découpait, et docker recevait un format tronqué. La sonde rendait une sortie
-vide, le contrôle **sautait** au lieu de refuser, et le cycle a rendu
-« 3 passed, 1 skipped ».
-
-La forme correcte passe le format par un paramètre, que testinfra quote. Et
-l'erreur a valu un contrôle de plus : un détecteur a parcouru les **71**
-fichiers de tests du catalogue à la recherche du même défaut, après avoir été
-éprouvé sur un cas fautif et sur trois formes saines. Aucun autre lab n'était
-touché.
-
-Deux de ses jets antérieurs se trompaient, d'ailleurs : le premier se taisait
-sur le cas exact qu'il cherchait, le second accusait deux labs attestés
-parfaitement sains. **Un garde-fou s'éprouve dans les deux sens avant de
-servir.**
+Une correction faite dans le contexte (catalogue adapté, copie retirée, puis
+`COPY .`) est acceptée : 4/4, une seule couche de 24,3 Mo.
 
 ## L'état de départ est cassé, et c'est la règle du dépôt
 
 Le setup **ne construit pas** l'image : les quatre contrôles sont faux avant
 tout travail. Une tâche vérifie que le socle existe, que l'image de l'apprenant
-n'existe pas, et que le Dockerfile de départ porte bien son nettoyage tardif.
+n'existe pas, que le Dockerfile porte son `RUN sed -i` et que la copie de
+sauvegarde est là.
 
-## Un piège du cleanup, payé d'avance
+## Le nettoyage
 
-Le cache du constructeur part avec le reste. Ce lab **pèse des couches**, et un
-cache survivant servirait une couche fabriquée au passage précédent, dont le
-poids ne dirait plus rien du travail de l'apprenant.
-
-## Ce que le lab n'exige pas
-
-Un chemin. Le nettoyage s'écrit de plusieurs façons tant qu'il a lieu dans
-l'instruction qui a créé ce qu'il retire. Le jeton est tiré par le setup, et
-l'empreinte par l'outil de fabrication : rien n'est écrit en dur dans les
-contrôles.
+Le cache du constructeur part avec le reste : ce lab pèse des couches, et un
+cache survivant servirait une couche fabriquée au passage précédent. alpine
+n'est retirée que si ce lab l'a tirée, après les images qui en dérivent.

@@ -129,7 +129,9 @@ timeout: 124
 
 `docker wait` affiche le code du conteneur, et `timeout` rend 124 quand il a dû
 couper. Ce sont deux informations : « il s'est arrêté avec 4 » et « il ne s'est
-pas arrêté ». Lisez les deux.
+pas arrêté ». La leçon borne déjà l'attente. Ce que l'exercice ajoute : lire
+les deux codes séparément, car un script qui ne garde que le code de
+`timeout` prend un conteneur sorti en 4 pour un conteneur qui a fini.
 
 ## 🧹 Exercice 5 : des débris laissés derrière
 
@@ -189,11 +191,11 @@ dsoxlab check images-tester-le-contrat
 ```text
 ╭─ Résultat : images-tester-le-contrat ─╮
 │  0 / 100 pts                          │
-│  ░░░░░░░░░░░░░░░░░░░░  0/6 tests      │
+│  ░░░░░░░░░░░░░░░░░░░░  0/7 tests      │
 ╰───────────────────────────────────────╯
 ```
 
-0 sur 6 : c'est le résultat attendu. Le challenge est prêt.
+0 sur 7 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 

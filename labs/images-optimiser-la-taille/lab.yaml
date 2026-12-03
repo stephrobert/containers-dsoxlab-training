@@ -3,7 +3,7 @@
 id: images-optimiser-la-taille                      # REQUIS
 title: "What a layer keeps"   # REQUIS
 level: c5                     # REQUIS
-description: "The image keeps all its artifacts and loses the megabytes a container does not show."
+description: "The image keeps its catalogue adapted to the site and loses the copies a container does not show."
 skills:                       # REQUIS, non vide
   - docker
   - dockerfile

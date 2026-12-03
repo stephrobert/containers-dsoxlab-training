@@ -168,7 +168,9 @@ target stage "rien" could not be found
 
 The build succeeds without having played the failing stage. A check placed in a
 stage only protects if the rest depends on it, or if you build it with
-`--target`.
+`--target`. The lesson already shows these first two cases. What this exercise
+adds is the last one: a typo in `--target` is not ignored, the build stops and
+names the stage it cannot find.
 
 ## 🧹 Cleanup
 

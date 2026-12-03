@@ -3,7 +3,7 @@
 The lesson creates an authority, serves a registry over TLS and accepts it on
 the Docker side. This course triggers the refusals one by one: an address that
 is not the loopback, a certificate without a name, a key that is not the right
-one, a badly filed file, and a date that is coming.
+one, a badly filed file, and a date that is coming or has passed.
 
 You work in `~/essai-tls`, on the `essai-reg` registry and port 15950. The
 challenge uses `registry-tls.lab.test` and port 15443: do not touch it during
@@ -61,7 +61,8 @@ docker rmi 127.0.0.1:15950/essai:1 > /dev/null
 server gave HTTP response to HTTPS client
 ```
 
-Docker accepts plain HTTP on the loopback and nowhere else. A successful try on
+Docker accepts plain HTTP on the loopback **by default**, and elsewhere only
+when an `insecure-registries` exception declares it. A successful try on
 `127.0.0.1` therefore says nothing about what will happen from another machine.
 
 ## 🪪 Exercise 2: a certificate without the right name
@@ -160,6 +161,21 @@ can be used as is in a monitoring check. The last form queries the running
 service, not the file: it is the one that sees a certificate that was renewed
 but not served yet.
 
+Now serve a certificate whose date has already passed:
+
+```bash
+openssl x509 -req -in bon.csr -CA ac.crt -CAkey ac.key -CAcreateserial -out vieux.crt -extfile bon.ext -not_before 20250101000000Z -not_after 20250102000000Z 2> /dev/null
+sert vieux.crt bon.key; tire | cut -d: -f1,2
+```
+
+```text
+x509: certificate has expired or is not yet valid
+```
+
+The lesson checks the date of the file. What this case adds: the registry
+starts without a word with an expired certificate, and the client is the one
+that refuses. Only monitoring like the previous one sees it before the users.
+
 ## 🧹 Cleanup
 
 ```bash
@@ -186,11 +202,11 @@ dsoxlab check registry-locale-tls
 ```text
 ╭─── Result: registry-locale-tls ───╮
 │  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests  │
+│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
 ╰───────────────────────────────────╯
 ```
 
-0 out of 3: that is the expected result. The challenge is ready.
+0 out of 4: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 
