@@ -35,6 +35,8 @@
           if ! command -v docker >/dev/null 2>&1; then exit 0; fi
           ids=$(docker ps -aq --filter label=dsoxlab.lab=epreuve-livrer-une-premiere-image)
           if test -n "$ids"; then docker rm -f -v $ids; fi
+          # La sonde que l'énoncé fait lancer, sous le nom qu'il impose.
+          docker rm -f sonde-livraison >/dev/null 2>&1 || true
       changed_when: false
 
     - name: Retirer les images que l'énoncé fait produire
@@ -44,7 +46,10 @@
           if ! command -v docker >/dev/null 2>&1; then exit 0; fi
           for ref in '{{ tag_attendu }}' \
                      '127.0.0.1:{{ port_registre }}/{{ tag_attendu }}' \
-                     'reference-livraison:mesure'; do
+                     'reference-livraison:mesure' \
+                     '127.0.0.1:{{ port_registre }}/outillage/sonde:2.4.1' \
+                     '127.0.0.1:{{ port_registre }}/outillage/sonde:2.3.0' \
+                     '127.0.0.1:{{ port_registre }}/outillage/sonde:2.4'; do
             docker image rm -f "$ref" >/dev/null 2>&1 || true
           done
       changed_when: false

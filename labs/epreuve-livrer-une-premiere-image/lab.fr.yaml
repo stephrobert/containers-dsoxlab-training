@@ -12,3 +12,5 @@ criteria:
     label: "L'image ne livre que ce dont l'application a besoin"
   - id: publication-identifiee
     label: "L'image est publiée et l'identité consignée est celle que le registre sert"
+  - id: tirage-repare
+    label: "La sonde est tirée sous la référence que le registre sert vraiment, et elle tourne et répond"

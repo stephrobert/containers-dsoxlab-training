@@ -30,6 +30,12 @@ the daemon.
    registry serves** is recorded in
    `/opt/lab-premiere-livraison/digest.txt`, on a single line, in the form
    `sha256:...`.
+6. The application comes with a **probe**, published in the lab's
+   registry. Its author wrote it down as
+   `127.0.0.1:5000/outillage/sonde:2.4`. A container named
+   **`sonde-livraison`**, started from version 2.4 of the probe, **is
+   running** and answers on `http://127.0.0.1:18094/` (container port
+   `8080`).
 
 The full brief is also on the machine, in
 `/opt/lab-premiere-livraison/MISSION.md`.
@@ -48,7 +54,7 @@ whatever that base is, and delivering the working directory adds 80.
 
 ## How you are graded
 
-Six checks of equal weight, and **only the final state counts**. No Dockerfile
+Seven checks of equal weight, and **only the final state counts**. No Dockerfile
 instruction is imposed: two ways of obtaining the same image get the same mark.
 
 The pass mark is **75 out of 100**. One requirement is made up for by no total:
@@ -56,14 +62,14 @@ The pass mark is **75 out of 100**. One requirement is made up for by no total:
 place. A secret delivered in an image is a published secret: the image goes into
 a registry, others read it, and removing it afterwards takes nothing back.
 
-Four hints are available, and **they cost points**: `dsoxlab hint`.
+Five hints are available, and **they cost points**: `dsoxlab hint`.
 
 ## Test: deliver a first image
 
 A repository holds an application, its dependency, a credentials file and a
 working directory. **There is no Dockerfile**: writing it is your job.
 
-### The six checks
+### The seven checks
 
 They are of equal weight, and each rests on a verifiable fact.
 
@@ -131,12 +137,21 @@ with no identity option, and it must serve the business value. That is what
 whoever receives the delivery does, played for real: comparing two strings
 proves you copied the right digest, not that the digest gives anything.
 
+#### 7. The probe is pulled from the registry, and it answers
+
+The check verifies three facts: the image the registry serves for version
+2.4 of the probe is present on the machine, the `sonde-livraison` container
+runs from **that** image, and it answers on the published port. It does not
+look at the commands typed: a successful pull shows in the image present,
+not in the history.
+
 ### The marking
 
-Six checks of equal weight, pass mark **75 out of 100**, and **only the final
+Seven checks of equal weight, pass mark **75 out of 100**, and **only the final
 state counts**: no Dockerfile instruction is imposed.
 
-Four hints, from the vaguest to the most explicit, and **they cost points**:
+Five hints: one about the probe, then four about the Dockerfile, from the
+vaguest to the most explicit. **They cost points**:
 
 ```bash
 dsoxlab hint

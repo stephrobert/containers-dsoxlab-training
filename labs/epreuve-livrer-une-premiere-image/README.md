@@ -6,7 +6,7 @@ Writing a Dockerfile that delivers an image you can publish without blushing. It
 closes the "Build and publish an image" module and re-explains nothing.
 
 Its `lab_type: challenge` is what allows its `exam_passing_score`, set to **75**.
-The six checks are of equal weight, and one of them is critical.
+The seven checks are of equal weight, and one of them is critical.
 
 ## What the repository holds, and why each piece is there
 
@@ -55,7 +55,7 @@ five times smaller than the taught fault. The test does not grade the megabyte.
 ## The critical requirement, and why it is measured in the archive
 
 **The token present in a layer fails the test**, whatever the total, and five
-checks out of six come to 83.
+checks out of seven come to 86.
 
 It is about **that single fact**. It used to mix the token and the working
 directory in one test function, so a learner who delivered their working
