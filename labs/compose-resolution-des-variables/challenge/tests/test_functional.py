@@ -65,7 +65,7 @@ def _container(host):
     return container
 
 
-def _runtime(host, release, runtime_only):
+def _environment(host, release, runtime_only):
     container = _container(host)
     env = dict(item.split("=", 1) for item in container["Config"]["Env"])
     assert all(env.get(key) == value for key, value in {
@@ -74,6 +74,10 @@ def _runtime(host, release, runtime_only):
         en="The actual container environment must combine the resolved release, production override and runtime-only value.",
         fr="L'environnement réel doit réunir la release résolue, la surcharge production et la valeur propre au runtime.",
     )
+    return container
+
+
+def _report(host, container, release, runtime_only):
     for _ in range(20):
         report = host.run("docker exec %s cat /tmp/report", container["Id"])
         if report.rc == 0:
@@ -83,6 +87,11 @@ def _runtime(host, release, runtime_only):
         en="The startup report must expand variables inside the container, not prematurely in Compose.",
         fr="Le rapport au démarrage doit développer les variables dans le conteneur, pas prématurément dans Compose.",
     )
+
+
+def _runtime(host, release, runtime_only):
+    container = _environment(host, release, runtime_only)
+    _report(host, container, release, runtime_only)
     return container
 
 
@@ -101,9 +110,15 @@ def test_explicit_deployment_file_resolves_the_image_and_release(host):
     )
 
 
-def test_runtime_environment_and_startup_expansion(host):
+def test_the_container_environment_combines_the_three_sources(host):
     expected = _expected(host)
-    _runtime(host, expected["release"], expected["runtime_only"])
+    _environment(host, expected["release"], expected["runtime_only"])
+
+
+def test_the_startup_report_is_expanded_inside_the_container(host):
+    expected = _expected(host)
+    container = _container(host)
+    _report(host, container, expected["release"], expected["runtime_only"])
 
 
 def test_shell_release_wins_and_recreation_restores_the_baseline(host):

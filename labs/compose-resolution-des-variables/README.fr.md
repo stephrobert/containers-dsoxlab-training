@@ -3,7 +3,7 @@
 La leçon sépare l'interpolation du fichier et l'environnement du conteneur. Ce
 cours ajoute cinq gestes : dresser la liste des variables attendues, écrire une
 valeur conditionnelle, lire un fichier d'environnement absent, transmettre un
-dollar, et un nom de projet qui change tout seul.
+dollar, et un nom de projet fixé par le `.env`.
 
 Vous travaillez dans `~/essai-valeurs`, sur un projet `essai-valeurs`. Le
 challenge porte sur `/opt/lab-compose-vars` : n'y touchez pas pendant le cours.
@@ -18,8 +18,8 @@ Lancez le lab :
 dsoxlab run compose-resolution-des-variables
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 Écrivez un fichier à un service. **Gardez le même terminal jusqu'au nettoyage**
 : les variables n'existent que dans lui.
 
@@ -133,7 +133,7 @@ Par défaut, Compose développe aussi les valeurs d'un `env_file` : `$cd`,
 introuvable, est devenu vide. `format: raw` transmet le texte tel quel.
 L'option `-e` de `run` passe avant le fichier, pour cette commande seulement.
 
-## 🏷️ Exercice 5 : un nom de projet qui change tout seul
+## 🏷️ Exercice 5 : un nom de projet fixé par le `.env`
 
 Démarrez, ajoutez un nom de projet dans `.env`, puis cherchez votre conteneur :
 
@@ -188,11 +188,11 @@ dsoxlab check compose-resolution-des-variables
 ```text
 ╭─ Résultat : compose-resolution-des-variables ─╮
 │  0 / 100 pts                                  │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests              │
+│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests              │
 ╰───────────────────────────────────────────────╯
 ```
 
-0 sur 3 : c'est le résultat attendu. Le challenge est prêt.
+0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 

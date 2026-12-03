@@ -1,4 +1,4 @@
-# Separate frontend and data networks with Compose
+# Isolate two services behind one counter with Compose networks
 
 The lesson spreads the services over several networks and tests each path. This
 course adds five situations: a name valid on one side only, a live connection
@@ -19,8 +19,8 @@ Start the lab:
 dsoxlab run compose-isolation-reseau
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. Write three services,
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. Write three services,
 then a function that says whether one reaches another. **Keep the same terminal
 until the cleanup**: the variables only exist in it.
 
@@ -108,8 +108,8 @@ does not hold.
 
 ## 🚫 Exercise 3: two declaration mistakes
 
-Have an undeclared network validated, then a service without network that asks
-for one:
+Have an undeclared network validated, then a service in
+`network_mode: none` that also declares networks:
 
 ```bash
 sed '/  gauche:/,/  droite:/s/- rive-a/- rive-z/' compose.yaml > faute.yaml
@@ -185,7 +185,12 @@ occupant. Once it is gone, a second `down` removes the network.
 
 ## 🧹 Cleanup
 
+Both `down` commands do nothing if exercise 5 already ran them:
+
 ```bash
+cd ~/essai-cotes
+docker compose -p essai-voisin -f voisin.yaml down
+docker compose down
 cd ~
 rm -r ~/essai-cotes
 docker ps -a --format '{{.Names}}' | grep -c '^essai-'
@@ -211,16 +216,16 @@ dsoxlab check compose-isolation-reseau
 ```text
 ╭─ Result: compose-isolation-reseau ─╮
 │  0 / 100 pts                       │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests   │
+│  ░░░░░░░░░░░░░░░░░░░░  0/6 tests   │
 ╰────────────────────────────────────╯
 ```
 
-0 out of 3: that is the expected result. The challenge is ready.
+0 out of 6: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: three services, two zones, and a path that
-must stay closed.
+Your turn, on your own this time: one counter, two services that must not
+reach each other, and no way out for them.
 
 ```bash
 dsoxlab run compose-isolation-reseau

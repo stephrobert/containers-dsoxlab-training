@@ -93,8 +93,12 @@ def _ready(host, services):
     )
 
 
-def test_backend_health_and_successful_readiness_dependency(host):
+def test_backend_becomes_healthy_and_app_consumes_readiness(host):
     _ready(host, _services(host))
+
+
+def test_app_is_gated_on_a_healthy_backend(host):
+    _services(host)
     config = _compose(host, ["config", "--format", "json"])
     assert config.rc == 0, message(
         en="The Compose declaration must resolve.",
@@ -132,44 +136,52 @@ def test_unready_backend_becomes_unhealthy_while_http_stays_alive(host):
         _health(host, backend, "healthy")
 
 
-def test_slow_and_never_ready_backends_gate_fresh_application_startup(host):
+def _cold_trial(host, project, blocked):
+    """Start a fresh copy of the project whose backend is slow, or never ready."""
     _ready(host, _services(host))
-    for project, blocked in (("dsoxlab-health-cold", False), ("dsoxlab-health-blocked", True)):
-        config = _compose(host, ["config", "--format", "json"], project)
-        assert config.rc == 0, message(
-            en="The trial configuration must resolve.",
-            fr="La configuration d'essai doit être résolue.",
+    config = _compose(host, ["config", "--format", "json"], project)
+    assert config.rc == 0, message(
+        en="The trial configuration must resolve.",
+        fr="La configuration d'essai doit être résolue.",
+    )
+    resolved = json.loads(config.stdout)
+    assert not resolved.get("volumes") and all(n.get("name", "").startswith(project + "_") and not n.get("external") for n in resolved.get("networks", {}).values()) and all(
+        not s.get("container_name") and not s.get("ports") for s in resolved["services"].values()
+    ), message(
+        en="Keep the exercise internal and project-scoped so cold trials cannot collide with the running application.",
+        fr="Gardez l'exercice interne et propre au projet pour isoler les essais à froid de l'application active.",
+    )
+    try:
+        written = host.run("printf %s > %s", f"services:\n  backend:\n    environment:\n      START_DELAY: '8'\n      BLOCK_READY: '{int(blocked)}'\n", f"{ROOT}/trial.yaml")
+        assert written.rc == 0, message(
+            en="Cannot prepare the controlled readiness trial.",
+            fr="Impossible de préparer l'essai contrôlé de disponibilité.",
         )
-        resolved = json.loads(config.stdout)
-        assert not resolved.get("volumes") and all(n.get("name", "").startswith(project + "_") and not n.get("external") for n in resolved.get("networks", {}).values()) and all(
-            not s.get("container_name") and not s.get("ports") for s in resolved["services"].values()
-        ), message(
-            en="Keep the exercise internal and project-scoped so cold trials cannot collide with the running application.",
-            fr="Gardez l'exercice interne et propre au projet pour isoler les essais à froid de l'application active.",
+        result = _compose(host, ["up", "-d", "--no-build", "--pull", "never"], project, True)
+        services = _services(host, project)
+        if blocked:
+            assert result.rc != 0 and services["app"]["State"]["Status"] == "created", message(
+                en="A never-ready backend must prevent app from ever starting.",
+                fr="Un backend jamais disponible doit empêcher tout démarrage de app.",
+            )
+        else:
+            assert result.rc == 0, message(
+                en=f"Startup must wait for the slower backend: {result.stderr[-500:]}",
+                fr=f"Le démarrage doit attendre le backend plus lent : {result.stderr[-500:]}",
+            )
+            _ready(host, services)
+    finally:
+        cleaned = _compose(host, ["down", "--remove-orphans"], project, True)
+        removed = host.run("rm -f %s", f"{ROOT}/trial.yaml")
+        assert cleaned.rc == removed.rc == 0, message(
+            en="Cannot remove the isolated readiness trial.",
+            fr="Impossible de retirer l'essai de disponibilité isolé.",
         )
-        try:
-            written = host.run("printf %s > %s", f"services:\n  backend:\n    environment:\n      START_DELAY: '8'\n      BLOCK_READY: '{int(blocked)}'\n", f"{ROOT}/trial.yaml")
-            assert written.rc == 0, message(
-                en="Cannot prepare the controlled readiness trial.",
-                fr="Impossible de préparer l'essai contrôlé de disponibilité.",
-            )
-            result = _compose(host, ["up", "-d", "--no-build", "--pull", "never"], project, True)
-            services = _services(host, project)
-            if blocked:
-                assert result.rc != 0 and services["app"]["State"]["Status"] == "created", message(
-                    en="A never-ready backend must prevent app from ever starting.",
-                    fr="Un backend jamais disponible doit empêcher tout démarrage de app.",
-                )
-            else:
-                assert result.rc == 0, message(
-                    en=f"Startup must wait for the slower backend: {result.stderr[-500:]}",
-                    fr=f"Le démarrage doit attendre le backend plus lent : {result.stderr[-500:]}",
-                )
-                _ready(host, services)
-        finally:
-            cleaned = _compose(host, ["down", "--remove-orphans"], project, True)
-            removed = host.run("rm -f %s", f"{ROOT}/trial.yaml")
-            assert cleaned.rc == removed.rc == 0, message(
-                en="Cannot remove the isolated readiness trial.",
-                fr="Impossible de retirer l'essai de disponibilité isolé.",
-            )
+
+
+def test_a_slow_backend_delays_a_fresh_application_start(host):
+    _cold_trial(host, "dsoxlab-health-cold", blocked=False)
+
+
+def test_a_never_ready_backend_keeps_the_application_stopped(host):
+    _cold_trial(host, "dsoxlab-health-blocked", blocked=True)

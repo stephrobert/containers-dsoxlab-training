@@ -1,5 +1,5 @@
 # Surcharge française du lab compose-secrets. Elle ne porte QUE `title` et
 # `description` : tout autre champ y est ignoré en silence, parce que le
 # contrat ne se traduit pas.
-title: "Accorder un secret Compose uniquement à son consommateur"
-description: "Un seul service lit un jeton, sa valeur ne fuit nulle part, et une nouvelle valeur le remplace sans changer la déclaration."
+title: "Donner à chaque service Compose son propre secret, et en remplacer un"
+description: "Deux services lisent chacun leur clé sous le même nom, aucune clé ne fuit, et une clé est remplacée par la déclaration."

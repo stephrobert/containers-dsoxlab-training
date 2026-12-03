@@ -3,7 +3,7 @@
 The lesson separates the interpolation of the file and the environment of the
 container. This course adds five moves: listing the expected variables, writing
 a conditional value, reading a missing environment file, passing a dollar sign,
-and a project name that changes by itself.
+and a project name set by the `.env` file.
 
 You work in `~/essai-valeurs`, on an `essai-valeurs` project. The challenge
 uses `/opt/lab-compose-vars`: do not touch it during the course.
@@ -18,8 +18,8 @@ Start the lab:
 dsoxlab run compose-resolution-des-variables
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. Write a file with one
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. Write a file with one
 service. **Keep the same terminal until the cleanup**: the variables only exist
 in it.
 
@@ -132,7 +132,7 @@ By default, Compose also expands the values of an `env_file`: `$cd`, not found,
 became empty. `format: raw` passes the text as is. The `-e` option of `run`
 comes before the file, for that command only.
 
-## 🏷️ Exercise 5: a project name that changes by itself
+## 🏷️ Exercise 5: a project name set by the `.env` file
 
 Start, add a project name in `.env`, then look for your container:
 
@@ -186,11 +186,11 @@ dsoxlab check compose-resolution-des-variables
 ```text
 ╭─ Result: compose-resolution-des-variables ─╮
 │  0 / 100 pts                               │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests           │
+│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests           │
 ╰────────────────────────────────────────────╯
 ```
 
-0 out of 3: that is the expected result. The challenge is ready.
+0 out of 4: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 

@@ -1,9 +1,9 @@
-# Grant a Compose secret only to its consumer
+# Give each Compose service its own secret, and rotate one
 
 The lesson grants a file secret to a service, then replaces it. This course
-adds five situations: a secret taken from the machine's environment, a
-different name in the container, one newline too many, two declaration
-mistakes, and a copy that ends up in an image.
+adds five situations: a different name in the container, one newline too
+many, two declaration mistakes, a secret taken from the machine's
+environment, and a copy that ends up in an image.
 
 You work in `~/essai-cles`, on an `essai-cles` project, with demonstration
 values. The challenge uses `/opt/lab-compose-secret`: do not touch it during
@@ -19,8 +19,8 @@ Start the lab:
 dsoxlab run compose-secrets
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. Write a service that
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. Write a service that
 receives a secret. **Keep the same terminal until the cleanup**: the variables
 only exist in it.
 
@@ -90,8 +90,9 @@ cmp: EOF on -
 egal
 ```
 
-The file holds one more byte: the newline. A shell removes it when reading, a
-program that reads every byte keeps it, and authentication fails with a value
+The file holds one more byte: the newline. The `$(...)` substitution strips
+trailing newlines, while `wc -c` and `cmp` read every byte and keep it. A
+program that reads the whole file keeps it too, and authentication fails with a value
 that looks right. Write the secret with `printf`, without `\n`, or check that
 the application removes that character.
 
@@ -197,11 +198,11 @@ dsoxlab check compose-secrets
 ```text
 ╭───── Result: compose-secrets ─────╮
 │  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests  │
+│  ░░░░░░░░░░░░░░░░░░░░  0/6 tests  │
 ╰───────────────────────────────────╯
 ```
 
-0 out of 3: that is the expected result. The challenge is ready.
+0 out of 6: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 

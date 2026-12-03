@@ -13,8 +13,8 @@ Déclarez un volume Compose nommé `data` et montez-le en écriture sur `/data`.
 N'utilisez ni bind, volume anonyme, montage supplémentaire ni commande de remplacement.
 Exécutez l'application sous UID/GID 10001.
 Préparez `/data` avec propriétaire 10001:10001 et mode 0700. Un autre UID ne
-doit ni lire ni écrire les données ; l'application ne doit pas écrire hors de
-`/data`. Ces permissions effectives doivent rester identiques après recréation.
+doit ni lire ni écrire les données. Ces permissions effectives doivent rester
+identiques après recréation.
 
 La valeur initiale doit être visible dans `/data/value.txt`. Surtout, de nouvelles
 écritures doivent survivre à la recréation forcée et au cycle `docker compose down`

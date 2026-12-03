@@ -1,21 +1,21 @@
 ---
 # Joué par `dsoxlab run` avant d'ouvrir la session : il pose la situation que
-# le scénario décrit.
+# le scénario décrit. Trois images locales, aucun conteneur : un guichet qui
+# consulte deux services, stock et tarifs, qui servent chacun une valeur.
 - name: Préparer le lab compose-isolation-reseau
   hosts: lab_target
   become: true
+  vars:
+    alpine: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
   tasks:
     - name: Noter si le socle public etait deja present
-      # UN LAB NE REND QUE CE QU'IL A POSE, et il rend tout ce qu'il a pose. Ce
-      # lab TIRAIT le socle sans jamais le retirer : le validateur comptait
-      # « image laisse », et le lab suivant heritait d'un moteur modifie. Le
+      # UN LAB NE REND QUE CE QU'IL A POSE, et il rend tout ce qu'il a pose. Le
       # marqueur dit au cleanup s'il doit rendre l'image, ou la laisser parce
-      # qu'elle etait deja la.
+      # qu'elle etait deja la. Il n'est jamais efface ici : un setup rejoue
+      # sans nettoyage trouverait l'image et oublierait qu'elle vient du lab.
       ansible.builtin.shell: |
         set -eu
-        if docker image inspect 'alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' >/dev/null 2>&1; then
-          rm -f '/var/tmp/dsoxlab-compose-isolation-reseau.socle-a-rendre'
-        else
+        if ! docker image inspect '{{ alpine }}' >/dev/null 2>&1; then
           : > '/var/tmp/dsoxlab-compose-isolation-reseau.socle-a-rendre'
         fi
       changed_when: false
@@ -43,65 +43,60 @@
         path: "/opt/lab-compose-net/{{ item }}"
         state: directory
         mode: "0755"
-      loop: [front/www/cgi-bin, api/www/cgi-bin, data/www]
+      loop: [guichet/www/cgi-bin, stock/www, tarifs/www]
 
     - name: Tirer Alpine épinglée
       ansible.builtin.command:
-        cmd: docker pull alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+        cmd: docker pull {{ alpine }}
       register: pulled
       changed_when: "'Downloaded newer image' in pulled.stdout"
 
-    - name: Tirer la valeur des données
+    - name: Tirer les deux valeurs
       ansible.builtin.set_fact:
-        value: "data-{{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_letters']) }}"
+        valeurs:
+          stock: "stock-{{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_letters']) }}"
+          tarifs: "tarifs-{{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_letters']) }}"
 
-    - name: Déposer les données
+    - name: Déposer la valeur de chaque service
       ansible.builtin.copy:
-        dest: /opt/lab-compose-net/data/www/value.txt
+        dest: "/opt/lab-compose-net/{{ item }}/www/value.txt"
         mode: "0644"
-        content: "{{ value }}\n"
+        content: "{{ valeurs[item] }}\n"
+      loop: [stock, tarifs]
 
-    - name: Déposer le relais API vers les données
+    - name: Déposer les deux relais du guichet
       ansible.builtin.copy:
-        dest: /opt/lab-compose-net/api/www/cgi-bin/value
+        dest: "/opt/lab-compose-net/guichet/www/cgi-bin/{{ item }}"
         mode: "0755"
         content: |
           #!/bin/sh
           printf 'Content-Type: text/plain\r\n\r\n'
-          wget -qO- http://data:8080/value.txt
-
-    - name: Déposer le relais façade vers API
-      ansible.builtin.copy:
-        dest: /opt/lab-compose-net/front/www/cgi-bin/value
-        mode: "0755"
-        content: |
-          #!/bin/sh
-          printf 'Content-Type: text/plain\r\n\r\n'
-          wget -qO- http://api:8080/cgi-bin/value
+          wget -qO- http://{{ item }}:8080/value.txt
+      loop: [stock, tarifs]
 
     - name: Déposer les Dockerfiles
       ansible.builtin.copy:
         dest: "/opt/lab-compose-net/{{ item }}/Dockerfile"
         mode: "0644"
         content: |
-          FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+          FROM {{ alpine }}
           LABEL dsoxlab.lab="compose-isolation-reseau"
           RUN apk add --no-cache busybox-extras
           COPY www /www
           CMD ["busybox-extras", "httpd", "-f", "-p", "8080", "-h", "/www"]
-      loop: [front, api, data]
+      loop: [guichet, stock, tarifs]
 
     - name: Construire les images sans lancer les services
       ansible.builtin.command:
         cmd: docker build -t dsoxlab-compose-net:{{ item }} /opt/lab-compose-net/{{ item }}
-      loop: [front, api, data]
+      loop: [guichet, stock, tarifs]
       changed_when: true
 
-    - name: Garder la valeur attendue
+    - name: Garder les valeurs attendues
       ansible.builtin.copy:
         dest: /root/.lab-compose-net.json
         mode: "0600"
-        content: "{{ {'value': value} | to_json }}"
+        content: "{{ valeurs | to_json }}"
 
     - name: Déposer la mission
       ansible.builtin.copy:

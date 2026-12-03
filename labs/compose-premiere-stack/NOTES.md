@@ -1,6 +1,7 @@
 # Une application à deux services reproductible
 
-Le setup installe le paquet Compose v2 de Debian et construit deux petits
+Le setup installe `docker-ce` et `docker-compose-plugin` depuis le dépôt
+officiel de Docker et construit deux petits
 services depuis Alpine épinglée avec `busybox-extras`, car l'image de base
 ne contient pas l'applet serveur HTTP. Aucun conteneur applicatif ni déclaration
 Compose n'existe au départ.
