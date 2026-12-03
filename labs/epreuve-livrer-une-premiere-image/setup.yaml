@@ -45,6 +45,15 @@
     # mesure « n'a pas livré son répertoire de travail », pas « a optimisé au
     # mégaoctet », ce qui est le sujet d'une autre épreuve.
     marge_mo: 15
+    # LA SONDE, et le tirage à réparer. L'énoncé la nomme par une référence
+    # que le registre du lab NE SERT PAS (`2.4`) : il sert `2.4.1`, et une
+    # version périmée `2.3.0` qui répond autre chose. L'apprenant lit
+    # l'erreur, demande au registre ce qu'il sert, puis tire et lance la bonne.
+    sonde_depot: outillage/sonde
+    sonde_tag: "2.4.1"
+    sonde_perimee: "2.3.0"
+    sonde_conteneur: sonde-livraison
+    sonde_port: 18094
   tasks:
     - name: Noter si les socles publics étaient déjà présents
       # DEUX socles ici, et chacun son marqueur : un lab ne rend que ce qu'il a
@@ -55,9 +64,9 @@
           nom=${couple%%:*}
           ref=${couple#*:}
           marqueur="/var/tmp/dsoxlab-epreuve-livrer-une-premiere-image.socle-$nom"
-          if docker image inspect "$ref" >/dev/null 2>&1; then
-            rm -f "$marqueur"
-          else
+          # Jamais effacé ici : un setup rejoué sans nettoyage trouverait
+          # l'image et oublierait qu'elle vient du lab.
+          if ! docker image inspect "$ref" >/dev/null 2>&1; then
             : > "$marqueur"
           fi
         done
@@ -120,6 +129,11 @@
           # précédent : la laisser ferait passer des contrôles avant tout travail.
           docker image rm -f '{{ tag_attendu }}' >/dev/null 2>&1 || true
           docker image rm -f '127.0.0.1:{{ port_registre }}/{{ tag_attendu }}' >/dev/null 2>&1 || true
+          # La sonde d'un passage précédent : conteneur d'abord, images ensuite.
+          docker rm -f '{{ sonde_conteneur }}' >/dev/null 2>&1 || true
+          for t in '{{ sonde_tag }}' '{{ sonde_perimee }}' 2.4; do
+            docker image rm -f "127.0.0.1:{{ port_registre }}/{{ sonde_depot }}:$t" >/dev/null 2>&1 || true
+          done
       changed_when: false
 
     - name: Déposer le dépôt de l'application
@@ -150,7 +164,7 @@
       ansible.builtin.shell:
         cmd: od -An -tx1 -N8 /dev/urandom | tr -d ' \n'
       register: tirages
-      loop: [metier, jeton]
+      loop: [metier, jeton, sonde]
       changed_when: true
 
     - name: Écrire l'application, qui lit sa dépendance
@@ -246,6 +260,7 @@
               "seuil_octets": seuil,
               "metier": "{{ tirages.results[0].stdout }}",
               "jeton": "{{ tirages.results[1].stdout }}",
+              "sonde": "{{ tirages.results[2].stdout }}",
           }, indent=1))
           PY
           chmod 0600 '{{ etat }}'
@@ -278,6 +293,43 @@
           echo 'le registre ne repond pas apres 30 s' >&2
           exit 1
       changed_when: false
+
+    - name: Publier la sonde dans le registre du lab, puis la retirer de la machine
+      # Deux versions, et aucune sous la référence que l'énoncé donne. La
+      # bonne répond la valeur tirée pour ce passage ; la périmée répond
+      # autre chose. Le digest de la bonne est consigné dans le relevé : le
+      # contrôle vérifie que c'est CETTE image qui est présente et qui tourne.
+      #
+      # Les deux tags locaux sont retirés après le push : l'apprenant doit
+      # TIRER la sonde, il ne la trouve pas déjà sur la machine.
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          cat > "$d/Dockerfile" <<'EOF'
+          FROM {{ image_epinglee }}
+          ARG VALEUR
+          ENV VALEUR=${VALEUR}
+          EXPOSE 8080
+          CMD ["sh", "-c", "while true; do printf 'HTTP/1.0 200 OK\\r\\nContent-Type: text/plain\\r\\n\\r\\nsonde=%s\\n' \"$VALEUR\" | nc -l -p 8080 >/dev/null; done"]
+          EOF
+          r='127.0.0.1:{{ port_registre }}/{{ sonde_depot }}'
+          docker build -q --build-arg VALEUR=perimee -t "$r:{{ sonde_perimee }}" "$d" >/dev/null
+          docker build -q --build-arg VALEUR='{{ tirages.results[2].stdout }}' -t "$r:{{ sonde_tag }}" "$d" >/dev/null
+          docker push -q "$r:{{ sonde_perimee }}" >/dev/null
+          docker push -q "$r:{{ sonde_tag }}" >/dev/null
+          servi=$(docker image inspect "$r:{{ sonde_tag }}" --format '{% raw %}{{index .RepoDigests 0}}{% endraw %}')
+          docker image rm "$r:{{ sonde_perimee }}" "$r:{{ sonde_tag }}" >/dev/null
+          python3 - "${servi#*@}" <<'PY'
+          import json, sys
+          from pathlib import Path
+          p = Path("{{ etat }}")
+          etat = json.loads(p.read_text())
+          etat["sonde_digest"] = sys.argv[1]
+          p.write_text(json.dumps(etat, indent=1))
+          PY
+      changed_when: true
 
     - name: Déposer l'énoncé sur la machine
       ansible.builtin.copy:
@@ -316,3 +368,10 @@
           ecoute sur la boucle locale : il n y a rien a configurer sur le demon.
 
           L UID a employer est libre, pourvu qu il soit numerique et non nul.
+
+          LA SONDE. L application s accompagne d une sonde, publiee dans le
+          registre du lab. Son auteur l a notee
+          `127.0.0.1:{{ port_registre }}/{{ sonde_depot }}:2.4`. A la fin, un
+          conteneur nomme `{{ sonde_conteneur }}`, lance depuis la sonde en
+          version 2.4, tourne et repond sur `http://127.0.0.1:{{ sonde_port }}/`
+          (port 8080 du conteneur).

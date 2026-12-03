@@ -6,7 +6,21 @@
 clôt le module « Construire et publier une image » et ne réexplique rien.
 
 Son `lab_type: challenge` autorise son `exam_passing_score`, fixé à **75**. Les
-six contrôles sont de poids égal, et l'un d'eux est critique.
+sept contrôles sont de poids égal, et l'un d'eux est critique.
+
+## La sonde : un tirage à réparer
+
+Le registre du lab sert une sonde, `outillage/sonde`, aux tags `2.4.1` et
+`2.3.0`. L'énoncé la nomme `outillage/sonde:2.4`, un tag que le registre ne
+sert pas : `docker pull` et `docker run` échouent sur `not found`.
+L'apprenant lit l'erreur, demande au registre la liste de ses tags (l'API
+`/v2/<dépôt>/tags/list`, vue dans le lab registry-tag-push-pull), puis tire
+et lance `2.4.1`. La version `2.3.0` répond une autre valeur : la lancer
+échoue au contrôle.
+
+Le setup consigne le digest de `2.4.1` dans son relevé. Le contrôle exige
+que cette image soit présente, que `sonde-livraison` tourne depuis elle, et
+qu'il réponde la valeur tirée pour ce passage.
 
 ## Ce que le dépôt contient, et pourquoi chaque pièce y est
 
@@ -55,7 +69,7 @@ cinq fois moins que la faute enseignée. L'épreuve ne note pas le mégaoctet.
 ## L'exigence critique, et pourquoi elle se mesure dans l'archive
 
 **Le jeton présent dans une couche fait échouer l'épreuve**, quel que soit le
-total, et cinq contrôles sur six en donnent 83.
+total, et six contrôles sur sept en donnent 86.
 
 Elle porte sur **ce seul fait**. Elle mêlait le jeton et le répertoire de
 travail dans une seule fonction de test, si bien qu'un apprenant qui livrait son

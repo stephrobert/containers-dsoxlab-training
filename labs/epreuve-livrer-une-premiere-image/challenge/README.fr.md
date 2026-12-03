@@ -30,6 +30,11 @@ démon.
    registre sert** est consigné dans
    `/opt/lab-premiere-livraison/digest.txt`, sur une seule ligne, sous la forme
    `sha256:...`.
+6. L'application s'accompagne d'une **sonde**, publiée dans le registre du
+   lab. Son auteur l'a notée `127.0.0.1:5000/outillage/sonde:2.4`. Un
+   conteneur nommé **`sonde-livraison`**, lancé depuis la sonde en version
+   2.4, **tourne** et répond sur `http://127.0.0.1:18094/` (port `8080` du
+   conteneur).
 
 L'énoncé complet est aussi sur la machine, dans
 `/opt/lab-premiere-livraison/MISSION.md`.
@@ -48,7 +53,7 @@ quelle que soit cette base, et livrer le répertoire de travail en ajoute 80.
 
 ## Comment vous êtes noté
 
-Six contrôles de poids égal, et **seul l'état final compte**. Aucune
+Sept contrôles de poids égal, et **seul l'état final compte**. Aucune
 instruction de Dockerfile n'est imposée : deux façons d'obtenir la même image
 reçoivent la même note.
 
@@ -65,7 +70,7 @@ Quatre indices sont disponibles, et **ils coûtent des points** : `dsoxlab hint`
 Un dépôt porte une application, sa dépendance, un fichier d'identifiants et un
 répertoire de travail. **Il n'y a pas de Dockerfile** : c'est à vous de l'écrire.
 
-### Les six contrôles
+### Les sept contrôles
 
 Ils sont de poids égal, et chacun porte sur un fait vérifiable.
 
@@ -134,12 +139,21 @@ geste de celui qui reçoit la livraison, joué pour de vrai : comparer deux
 chaînes prouve que vous avez recopié le bon digest, pas que ce digest donne
 quelque chose.
 
+#### 7. La sonde est tirée du registre, et elle répond
+
+Le contrôle vérifie trois faits : l'image que le registre sert pour la
+version 2.4 de la sonde est présente sur la machine, le conteneur
+`sonde-livraison` tourne depuis **cette** image, et il répond sur le port
+publié. Il ne regarde pas les commandes tapées : un tirage réussi se voit à
+l'image présente, pas à l'historique.
+
 ### Le barème
 
-Six contrôles de poids égal, seuil à **75 sur 100**, et **seul l'état final
+Sept contrôles de poids égal, seuil à **75 sur 100**, et **seul l'état final
 compte** : aucune instruction de Dockerfile n'est imposée.
 
-Quatre indices, du plus vague au plus explicite, et **ils coûtent des points** :
+Quatre indices, du plus vague au plus explicite, et **ils coûtent des points**.
+Le premier dit aussi où chercher pour la sonde :
 
 ```bash
 dsoxlab hint

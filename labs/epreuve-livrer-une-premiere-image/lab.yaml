@@ -71,6 +71,12 @@ criteria:
       - test_l_image_est_publiee_et_son_digest_consigne_est_celui_servi
     lessons:
       - https://www.stephane-robert.info/docs/conteneurs/registres/docker-hub/
+  - id: tirage-repare
+    label: "The probe is pulled under the reference the registry actually serves, and it runs and answers"
+    tests:
+      - test_la_sonde_tiree_du_registre_tourne_et_repond
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurs/registres/docker-hub/
 estimated_time: 45m
 runtime:
   type: vm

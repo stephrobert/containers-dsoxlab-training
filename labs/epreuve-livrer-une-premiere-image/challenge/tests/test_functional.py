@@ -1,4 +1,4 @@
-"""Tests fonctionnels de l'épreuve de première livraison : six contrôles de poids égal.
+"""Tests fonctionnels de l'épreuve de première livraison : sept contrôles de poids égal.
 
 C'EST UNE ÉPREUVE DE CONSTRUCTION, et non de diagnostic : il n'y a pas de panne
 à trouver, il y a une image à livrer correctement. Les messages nomment donc ce
@@ -41,6 +41,11 @@ ETAT = "/root/.lab-premiere-livraison-state.json"
 DIGEST_CONSIGNE = f"{DEPOT}/digest.txt"
 REGISTRE = "127.0.0.1:5000"
 DEPOT_DANS_IMAGE = "/opt/app/donnees"
+# La sonde : la référence que le registre SERT pour la version 2.4. L'énoncé
+# donne `2.4`, que le registre ne sert pas.
+SONDE_REF = f"{REGISTRE}/outillage/sonde:2.4.1"
+SONDE_CONTENEUR = "sonde-livraison"
+SONDE_URL = "http://127.0.0.1:18094/"
 
 # L'hôte du `meta.yml`, et le même que `runtime.targets[].host` du lab.yaml.
 TARGET_HOST = "docker.lab"
@@ -502,6 +507,73 @@ def test_l_image_est_publiee_et_son_digest_consigne_est_celui_servi(
         )
     finally:
         host.run("docker image rm -f %s", par_digest)
+
+
+def test_la_sonde_tiree_du_registre_tourne_et_repond(host, releve) -> None:
+    """Un tirage réparé se voit à l'état final, jamais aux commandes tapées.
+
+    Trois faits, dans l'ordre où un défaut les casse : l'image que le registre
+    sert pour la version 2.4 est présente (son digest est celui que le setup a
+    consigné), le conteneur imposé tourne depuis CETTE image, et il répond la
+    valeur tirée pour ce passage. La version périmée `2.3.0` répond autre chose,
+    et une image reconstruite localement n'a pas le digest servi.
+    """
+    attendu = releve.get("sonde_digest", "")
+    if not attendu:
+        pytest.fail(message(
+            en="the lab's record of the probe is missing. It is taken during "
+               "`dsoxlab run`: replay it.",
+            fr="le relevé de la sonde manque. Il est pris pendant "
+               "`dsoxlab run` : rejouez-le.",
+        ))
+    image = host.run(
+        "docker image inspect %s --format %s", SONDE_REF,
+        "{{.Id}} {{range .RepoDigests}}{{.}} {{end}}",
+    )
+    assert image.rc == 0 and f"@{attendu}" in image.stdout, message(
+        en="the probe image the registry serves for version 2.4 is not on the "
+           "machine. The reference in the brief is the one its author wrote "
+           "down: the pull error says what is wrong with it.",
+        fr="l'image de la sonde que le registre sert pour la version 2.4 n'est "
+           "pas sur la machine. La référence de l'énoncé est celle que son "
+           "auteur a notée : l'erreur de tirage dit ce qui ne va pas.",
+    )
+    id_image = image.stdout.split()[0]
+    etat = host.run(
+        "docker inspect %s --format %s", SONDE_CONTENEUR,
+        "{{.State.Running}} {{.Image}}",
+    )
+    assert etat.rc == 0, message(
+        en=f"no container named `{SONDE_CONTENEUR}` exists.",
+        fr=f"aucun conteneur nommé `{SONDE_CONTENEUR}` n'existe.",
+    )
+    tourne, depuis = [*etat.stdout.split(), "", ""][:2]
+    assert tourne == "true", message(
+        en=f"`{SONDE_CONTENEUR}` exists but is not running.",
+        fr=f"`{SONDE_CONTENEUR}` existe mais ne tourne pas.",
+    )
+    assert depuis == id_image, message(
+        en=f"`{SONDE_CONTENEUR}` does not run from the version 2.4 image the "
+           "registry serves.",
+        fr=f"`{SONDE_CONTENEUR}` ne tourne pas depuis l'image de la version 2.4 "
+           "que sert le registre.",
+    )
+    voulu = f"sonde={releve['sonde']}"
+    lu = ""
+    for _ in range(5):
+        reponse = host.run("curl -sS -m 3 %s", SONDE_URL)
+        lu = reponse.stdout.strip()
+        if lu == voulu:
+            break
+        host.run("sleep 1")
+    assert lu == voulu, message(
+        en=f"nothing answers the expected value on `{SONDE_URL}`.\n"
+           f"  read: {lu[:120] or '(nothing)'}\n"
+           "The brief gives the host port and the container port.",
+        fr=f"rien ne répond la valeur attendue sur `{SONDE_URL}`.\n"
+           f"  lu : {lu[:120] or '(rien)'}\n"
+           "L'énoncé donne le port de l'hôte et celui du conteneur.",
+    )
 
 
 def _image_existe(host) -> None:
