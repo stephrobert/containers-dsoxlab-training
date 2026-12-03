@@ -57,8 +57,8 @@ docker compose config --variables
 
 ```text
 NAME                REQUIRED            DEFAULT VALUE       ALTERNATE VALUE
-IMAGE               false                                   
-NIVEAU              false               normal              
+IMAGE               false
+NIVEAU              false               normal
 DIAGNOSTIC          false                                   active
 ```
 
