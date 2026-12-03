@@ -34,6 +34,14 @@
         groups: docker
         append: true
 
+    # Ansible garde sa connexion SSH ouverte une minute après la fin du play.
+    # Sans cette réouverture, la solution du formateur, jouée juste après,
+    # reprend la connexion du setup, ouverte AVANT l'ajout au groupe docker, et
+    # reçoit « permission denied » sur docker.sock. Constaté le 2026-12-03 sur
+    # une VM neuve ; une VM déjà servie masquait le défaut.
+    - name: Rouvrir la connexion, pour que le groupe docker compte
+      ansible.builtin.meta: reset_connection
+
     - name: Retirer l'émulation arm64 du noyau, si elle est enregistrée
       ansible.builtin.shell:
         cmd: |

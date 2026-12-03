@@ -28,6 +28,18 @@
           if test -n "$images"; then docker image rm -f $images; fi
       changed_when: false
 
+    - name: Rendre l'image de base, et seulement si ce lab l'a tirée
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          if ! command -v docker >/dev/null 2>&1; then exit 0; fi
+          marque=/var/tmp/dsoxlab-buildkit-cloner-par-l-agent-ssh.socle-a-rendre
+          if test -f "$marque"; then
+            docker image rm -f 'alpine@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' >/dev/null 2>&1 || true
+            rm -f "$marque"
+          fi
+      changed_when: false
+
     - name: Retirer l'atelier, l'état et la mission
       ansible.builtin.file:
         path: "{{ item }}"
