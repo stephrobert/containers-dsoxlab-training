@@ -62,7 +62,7 @@ The pass mark is **75 out of 100**. One requirement is made up for by no total:
 place. A secret delivered in an image is a published secret: the image goes into
 a registry, others read it, and removing it afterwards takes nothing back.
 
-Five hints are available, and **they cost points**: `dsoxlab hint`.
+Four hints are available, and **they cost points**: `dsoxlab hint`.
 
 ## Test: deliver a first image
 
@@ -150,8 +150,8 @@ not in the history.
 Seven checks of equal weight, pass mark **75 out of 100**, and **only the final
 state counts**: no Dockerfile instruction is imposed.
 
-Five hints: one about the probe, then four about the Dockerfile, from the
-vaguest to the most explicit. **They cost points**:
+Four hints, from the vaguest to the most explicit, and **they cost points**.
+The first one also says where to look for the probe:
 
 ```bash
 dsoxlab hint

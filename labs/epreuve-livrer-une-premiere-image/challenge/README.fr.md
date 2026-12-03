@@ -63,7 +63,7 @@ reste en place. Un secret livré dans une image est un secret publié : l'image
 part dans un registre, d'autres la lisent, et la retirer ensuite ne reprend
 rien.
 
-Cinq indices sont disponibles, et **ils coûtent des points** : `dsoxlab hint`.
+Quatre indices sont disponibles, et **ils coûtent des points** : `dsoxlab hint`.
 
 ## Épreuve : livrer une première image
 
@@ -152,8 +152,8 @@ l'image présente, pas à l'historique.
 Sept contrôles de poids égal, seuil à **75 sur 100**, et **seul l'état final
 compte** : aucune instruction de Dockerfile n'est imposée.
 
-Cinq indices : un sur la sonde, puis quatre sur le Dockerfile, du plus vague au
-plus explicite. **Ils coûtent des points** :
+Quatre indices, du plus vague au plus explicite, et **ils coûtent des points**.
+Le premier dit aussi où chercher pour la sonde :
 
 ```bash
 dsoxlab hint
