@@ -1,4 +1,4 @@
-# Sauvegarder une stack Compose, et la restaurer ailleurs
+# Remettre une stack Compose en service depuis ses sauvegardes de nuit
 
 La leçon sauvegarde une base, un volume et une configuration, puis les
 restaure. Ce cours montre cinq sauvegardes qui ont l'air bonnes : un échec
@@ -6,8 +6,8 @@ caché par un tube, des fichiers oubliés, une archive coupée, une restauration
 qui change les propriétaires, et une base dont les rôles manquent.
 
 Vous travaillez dans `~/essai-coffre`, sur des volumes et des conteneurs
-`essai-*`. Le challenge porte sur la stack `herbier` : n'y touchez pas pendant
-le cours.
+`essai-*`. Le challenge utilise `/opt/lab-sauver-restaurer` : n'y touchez pas
+pendant le cours.
 
 Page associée : [Sauvegarder et restaurer une application](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/sauvegarder-et-restaurer/).
 
@@ -19,8 +19,8 @@ Lancez le lab :
 dsoxlab run compose-sauver-et-restaurer
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 Remplissez un volume. **Gardez le même terminal jusqu'au nettoyage** : les
 variables n'existent que dans lui.
 
@@ -215,8 +215,8 @@ dsoxlab check compose-sauver-et-restaurer
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : un herbier en service, à remonter ailleurs sans y
-toucher.
+À vous, seul cette fois : un herbier perdu, à remettre en service depuis ses
+sauvegardes de nuit. L'une d'elles est coupée.
 
 ```bash
 dsoxlab run compose-sauver-et-restaurer

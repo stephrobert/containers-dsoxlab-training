@@ -23,7 +23,7 @@
         cmd: |
           set -eu
           if ! command -v docker >/dev/null 2>&1; then exit 0; fi
-          for projet in dsoxlab-variantes dsoxlab-variantes-dev; do
+          for projet in dsoxlab-variantes dsoxlab-variantes-dev dsoxlab-variantes-recette; do
             containers=$(docker ps -aq --filter "label=com.docker.compose.project=$projet")
             if test -n "$containers"; then docker rm -f $containers >/dev/null; fi
             reseaux=$(docker network ls -q --filter "label=com.docker.compose.project=$projet")

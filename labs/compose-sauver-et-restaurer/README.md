@@ -1,4 +1,4 @@
-# Back up a Compose stack, and restore it elsewhere
+# Bring a Compose stack back from its nightly backups
 
 The lesson backs up a database, a volume and a configuration, then restores
 them. This course shows five backups that look good: a failure hidden by a
@@ -6,7 +6,7 @@ pipe, forgotten files, a truncated archive, a restore that changes the owners,
 and a database whose roles are missing.
 
 You work in `~/essai-coffre`, on `essai-*` volumes and containers. The
-challenge uses the `herbier` stack: do not touch it during the course.
+challenge uses `/opt/lab-sauver-restaurer`: do not touch it during the course.
 
 Related page: [Back up and restore an application](https://www.stephane-robert.info/en/docs/docker/back-up-and-restore-a-compose-application/).
 
@@ -18,8 +18,8 @@ Start the lab:
 dsoxlab run compose-sauver-et-restaurer
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. Fill a volume. **Keep
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. Fill a volume. **Keep
 the same terminal until the cleanup**: the variables only exist in it.
 
 ```bash
@@ -212,8 +212,8 @@ dsoxlab check compose-sauver-et-restaurer
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: a herbarium in service, to bring up elsewhere
-without touching it.
+Your turn, on your own this time: a lost herbarium, to bring back from its
+nightly backups. One of them is cut.
 
 ```bash
 dsoxlab run compose-sauver-et-restaurer

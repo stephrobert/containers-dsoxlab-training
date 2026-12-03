@@ -1,5 +1,5 @@
 # Surcharge française du lab compose-ressources. Elle ne porte QUE `title` et
 # `description` : tout autre champ y est ignoré en silence, parce que le
 # contrat ne se traduit pas.
-title: "Faire appliquer les budgets Compose par le moteur"
-description: "Un service tient dans trois budgets que le noyau applique réellement, y compris après le remplacement de son conteneur."
+title: "Brider un traitement de nuit sans étouffer le guichet avec les budgets Compose"
+description: "Deux services reçoivent des budgets différents : le traitement de nuit est borné en mémoire, en processus et en quota CPU, le guichet garde tout le processeur. Le noyau applique les deux, y compris après la recréation."

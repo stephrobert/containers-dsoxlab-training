@@ -1,4 +1,4 @@
-# Deux variantes d'un même socle, et aucun montage de dev en déploiement
+# Dériver une recette et une production d'un même fichier Compose
 
 La leçon assemble un socle et ses variantes, et lit la configuration effective.
 Ce cours ajoute cinq situations : un chemin relatif qui change de sens, une
@@ -18,8 +18,8 @@ Lancez le lab :
 dsoxlab run compose-profils-et-variantes
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 Écrivez un socle, et une variante rangée dans un sous-répertoire. **Gardez le
 même terminal jusqu'au nettoyage** : les variables n'existent que dans lui.
 
@@ -75,6 +75,10 @@ Les chemins relatifs de tous les fichiers partent du répertoire du premier
 `-f`. Dans le second ordre, le montage vise un répertoire qui n'existe pas, et
 Compose ne dit rien.
 
+Le second appel porte `-p essai-formes` pour la même raison : sans lui, Compose
+tirerait le nom du projet de ce répertoire, et le projet s'appellerait
+`variantes`.
+
 ## 🔍 Exercice 2 : comparer deux variantes
 
 Comparez les configurations effectives, pas les fichiers :
@@ -105,7 +109,7 @@ compris ce que personne ne cherchait.
 ```bash
 printf 'services:\n  servise:\n    restart: always\n' > faute.yaml
 docker compose -f compose.yaml -f faute.yaml config -q
-printf '    image: alpine\n' >> faute.yaml
+printf '    image: %s\n' "$IMAGE" >> faute.yaml
 docker compose -f compose.yaml -f faute.yaml config -q; echo "code: $?"
 docker compose -f compose.yaml -f faute.yaml config --services | sort
 ```
@@ -179,7 +183,12 @@ retire aussi `aide`. Redonner `--profile aide` à l'arrêt fonctionne également
 
 ## 🧹 Nettoyage
 
+Le `down` retire ce qu'un exercice sauté aurait laissé, profil `aide` compris.
+S'il n'y a rien à retirer, Compose l'écrit sur la sortie d'erreur : le
+`2> /dev/null` masque cet avertissement.
+
 ```bash
+docker compose -p essai-formes --profile aide down --remove-orphans 2> /dev/null
 cd ~
 rm -r ~/essai-formes
 docker ps -a --format '{{.Names}}' | grep -c '^essai-'

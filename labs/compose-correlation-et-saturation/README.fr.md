@@ -19,8 +19,8 @@ Lancez le lab :
 dsoxlab run compose-correlation-et-saturation
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 Écrivez un service qui parle à trois endroits, et un autre dont le journal est
 borné. **Gardez le même terminal jusqu'au nettoyage** : les variables
 n'existent que dans lui.

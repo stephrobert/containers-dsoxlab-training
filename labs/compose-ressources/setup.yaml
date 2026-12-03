@@ -1,21 +1,24 @@
 ---
 # Joué par `dsoxlab run` avant d'ouvrir la session : il pose la situation que
 # le scénario décrit.
+#
+# LA SITUATION : une stack de deux services tourne déjà, sans aucune limite.
+# `traitement` est un traitement de nuit qui doit être borné ; `guichet` doit
+# garder tout le processeur, avec une seule limite de mémoire. Le fichier est
+# fourni et démarré : l'apprenant le modifie et recrée, il ne part pas de zéro.
 - name: Préparer le lab compose-ressources
   hosts: lab_target
   become: true
+  vars:
+    dossier: /opt/lab-compose-resources
+    projet: dsoxlab-ressources
   tasks:
-    - name: Noter si le socle public etait deja present
-      # UN LAB NE REND QUE CE QU'IL A POSE, et il rend tout ce qu'il a pose. Ce
-      # lab TIRAIT le socle sans jamais le retirer : le validateur comptait
-      # « image laisse », et le lab suivant heritait d'un moteur modifie. Le
-      # marqueur dit au cleanup s'il doit rendre l'image, ou la laisser parce
-      # qu'elle etait deja la.
+    - name: Noter si le socle public était déjà présent
+      # Un lab ne rend que ce qu'il a tiré. Jamais effacé ici : un setup
+      # rejoué sans nettoyage trouverait l'image et oublierait qu'elle vient
+      # du lab.
       ansible.builtin.shell: |
-        set -eu
-        if docker image inspect 'alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' >/dev/null 2>&1; then
-          rm -f '/var/tmp/dsoxlab-compose-ressources.socle-a-rendre'
-        else
+        if ! docker image inspect 'alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' >/dev/null 2>&1; then
           : > '/var/tmp/dsoxlab-compose-ressources.socle-a-rendre'
         fi
       changed_when: false
@@ -46,11 +49,40 @@
         cmd: docker pull alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
       register: pulled
       changed_when: "'Downloaded newer image' in pulled.stdout"
-    - name: Créer le dossier de travail
+    - name: Retirer la stack d'un passage précédent
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          ids=$(docker ps -aq --filter label=com.docker.compose.project={{ projet }})
+          if test -n "$ids"; then docker rm -f $ids; fi
+          nets=$(docker network ls -q --filter label=com.docker.compose.project={{ projet }})
+          if test -n "$nets"; then docker network rm $nets; fi
+      changed_when: false
+    - name: Créer le dossier de travail, qui appartient à l'apprenant
       ansible.builtin.file:
-        path: /opt/lab-compose-resources
+        path: "{{ dossier }}"
         state: directory
+        owner: "{{ ansible_user | default('ansible') }}"
         mode: "0755"
+    - name: Déposer la stack sans limites
+      ansible.builtin.copy:
+        dest: "{{ dossier }}/compose.yaml"
+        owner: "{{ ansible_user | default('ansible') }}"
+        mode: "0644"
+        content: |
+          services:
+            guichet:
+              image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+              init: true
+              command: ["sleep", "infinity"]
+            traitement:
+              image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+              init: true
+              command: ["sleep", "infinity"]
+    - name: Démarrer la stack telle quelle
+      ansible.builtin.command:
+        cmd: docker compose -p {{ projet }} -f {{ dossier }}/compose.yaml up -d --quiet-pull
+      changed_when: true
     - name: Déposer la mission
       ansible.builtin.copy:
         src: "challenge/README{{ '.fr' if lookup('env', 'DSOXLAB_LANG') == 'fr' else '' }}.md"

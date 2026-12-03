@@ -1,30 +1,30 @@
-# Un budget YAML ne prouve pas son application
+# Un traitement de nuit ne doit pas étouffer le guichet
 
-Docker sur `docker.lab` utilise cgroup v2. Alpine épinglée est déjà disponible.
-Aucune charge ne tourne initialement.
+Sur `docker.lab`, la stack `dsoxlab-ressources` tourne déjà, déclarée dans
+`/opt/lab-compose-resources/compose.yaml`. Elle a deux services, tous deux sur
+l'image Alpine épinglée avec `sleep infinity`, et **aucune limite** :
+
+- `guichet` répond aux utilisateurs ;
+- `traitement` est un traitement de nuit, qui peut prendre toute la machine.
 
 ## Mission
 
-Écrivez `/opt/lab-compose-resources/compose.yaml`, projet `dsoxlab-ressources`.
-Démarrez exactement un service `worker` avec la référence Alpine épinglée fournie
-et `sleep infinity`, sans montages, capacités supplémentaires, privilèges
-ni namespace cgroup hôte.
+Modifiez ce fichier, sans changer le nom du projet, les images ni les commandes,
+et sans montage, privilège ni namespace cgroup de l'hôte :
 
-Appliquez ces limites dures :
+- `traitement` : mémoire limitée à **192 Mio**, au plus **32 processus**, et un
+  **quota** de processeur d'**un quart de cœur** (pas un poids relatif) ;
+- `guichet` : mémoire limitée à **96 Mio**, et **aucun quota** de processeur.
+  Il doit garder tout le processeur dont il a besoin.
 
-- mémoire : exactement 128 Mio ;
-- CPU : exactement un quota de 0,5 cœur, pas un poids CPU relatif ;
-- processus : exactement 64.
+Puis recréez la stack depuis le fichier. Les limites doivent venir de la
+déclaration : un `docker update` ne survit pas à la recréation.
 
-Inspectez HostConfig de Docker et les contrôles effectifs `/sys/fs/cgroup/memory.max`,
-`cpu.max` et `pids.max` dans le conteneur. Les budgets doivent survivre à la recréation
-forcée sans `docker update` manuel, constructions ni téléchargements.
+## Ce que vérifient les contrôles
 
-Le contrôle lance une boucle active bornée à trois secondes et exige une hausse
-des compteurs de bridage du cgroup CPU. Il n'alloue pas de mémoire excessive,
-ne crée pas de bombe de processus et ne mesure pas d'OOM : ce sont d'autres sujets.
-Le nettoyage retire uniquement les ressources du projet et garde l'image de base.
-Le même service doit rester opérationnel après la charge CPU, sans redémarrage
-ni perte de son reçu applicatif frais. L'essai retire seulement ce reçu.
+Ils lisent ce que le noyau applique, dans `/sys/fs/cgroup` de chaque conteneur,
+et pas seulement ce que Docker affiche. Ils lancent une boucle active de trois
+secondes dans `traitement` et exigent que le noyau la bride. Puis ils recréent
+les deux services et relisent les limites.
 
 L'énoncé est aussi déposé dans `/opt/MISSION.md`.

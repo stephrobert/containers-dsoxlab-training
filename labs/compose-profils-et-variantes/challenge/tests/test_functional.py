@@ -1,22 +1,12 @@
-"""Tests fonctionnels du lab compose-profils-et-variantes : quatre contrôles de poids égal.
+"""Tests fonctionnels du lab compose-profils-et-variantes : quatre contrôles.
 
-CE QUE CE LAB PROUVE. Qu'un montage de développement ne se voit pas dans le
-fichier de base, mais dans la configuration EFFECTIVE, et qu'un fichier de
-déploiement doit se lire sur ce qu'il produit et non sur ce qu'il déclare.
+CHAQUE CONTRÔLE PORTE SUR CE QUE L'APPRENANT A ÉCRIT. Le fichier de base pose
+`PALIER=base` et ne publie aucun port : une variante vide, ou le fichier de base
+seul, ne donne ni la bonne réponse ni le bon port. Le service optionnel
+`sauvegarde` n'existe que si l'apprenant l'a écrit.
 
-L'APPAREIL DE MESURE EST L'ÉCART ENTRE DEUX VERSIONS. L'image porte la sienne,
-figée à la construction, le disque en porte une autre. La réponse du service dit
-donc sans ambiguïté lequel des deux il lit : aucune interprétation n'est
-nécessaire, et un montage oublié ne peut pas passer pour une absence de montage.
-
-LES DEUX JETONS SONT TIRÉS AU HASARD À CHAQUE PASSAGE, et les tests les lisent
-dans le relevé privé du banc. Des valeurs en dur se recopieraient d'un passage
-sur l'autre.
-
-LE DEUXIÈME CONTRÔLE LANCE LA VARIANTE DE DÉVELOPPEMENT, et il le fait dans un
-PROJET À PART. Sans cela il remplacerait la pile de déploiement, qui est l'état
-final noté par le premier contrôle : un test ne doit pas défaire ce qu'un autre
-mesure. Il la retire dans un `finally`.
+LA RECETTE SE LANCE DANS UN PROJET À PART, et elle est retirée dans un
+`finally` : elle ne doit pas remplacer la production, qui est l'état final noté.
 """
 
 from __future__ import annotations
@@ -24,36 +14,29 @@ from __future__ import annotations
 import json
 
 import pytest
+import yaml
 
 from conftest import lab_host, message
 
 ATELIER = "/opt/lab-variantes"
 RELEVE = "/root/.lab-variantes.json"
 BASE = f"{ATELIER}/compose.yaml"
-DEV = f"{ATELIER}/compose.dev.yaml"
-DEPLOIEMENT = f"{ATELIER}/compose.deploiement.yaml"
+RECETTE = f"{ATELIER}/compose.recette.yaml"
+PRODUCTION = f"{ATELIER}/compose.production.yaml"
 PROJET = "dsoxlab-variantes"
-PROJET_DEV = "dsoxlab-variantes-dev"
-URL = "http://127.0.0.1:18081/"
+PROJET_RECETTE = "dsoxlab-variantes-recette"
+PORT_RECETTE = 18085
+PORT_PRODUCTION = 18086
 
-# L'hôte du `meta.yml`, et le même que `runtime.targets[].host` du lab.yaml.
 TARGET_HOST = "docker.lab"
 
 
 @pytest.fixture(scope="module")
 def host():
-    """La machine du lab, et surtout PAS le poste de travail.
-
-    Sans cette fixture, pytest-testinfra en fournit une par défaut dont le
-    backend est `local` : les tests tourneraient sur la machine de celui qui
-    les lance, rendraient un verdict sur le mauvais système, et pourraient le
-    modifier.
-    """
     return lab_host(TARGET_HOST)
 
 
 def _releve(host) -> dict:
-    """Les deux versions tirées au hasard, et le digest de l'image."""
     res = host.run("cat %s", RELEVE)
     if res.rc != 0:
         pytest.fail(message(
@@ -61,40 +44,6 @@ def _releve(host) -> dict:
             fr=f"{RELEVE} est absent : le setup n'a pas abouti",
         ))
     return json.loads(res.stdout)
-
-
-def _config(host, fichiers: list[str], profils: list[str] | None = None) -> dict:
-    """La configuration EFFECTIVE, telle que Compose la résout.
-
-    C'est ce que le lab fait regarder : un fichier d'entrée peut tout déclarer,
-    seule la résolution dit ce qui sera lancé. Les profils demandés sont passés
-    explicitement, puisque leur effet est précisément ce que le quatrième
-    contrôle mesure.
-    """
-    # LES OPTIONS NE PASSENT PAS PAR `%s`, et c'est la raison d'un échec du
-    # 2026-11-02. testinfra échappe chaque `%s` comme UN argument : une chaîne
-    # « -f a -f b » arrive alors entre apostrophes, et une liste de profils
-    # vide arrive en `''`. Docker répond `unknown docker command: "compose "`,
-    # ce qui ne désigne rien de ce qui cloche. Les chemins et les profils de ce
-    # contrôle sont des constantes du lab, pas des entrées d'apprenant : on les
-    # écrit donc dans la commande.
-    options = " ".join(f"-f {f}" for f in fichiers)
-    profil = " ".join(f"--profile {p}" for p in (profils or []))
-    res = host.run(
-        f"cd {ATELIER} && docker compose -p {PROJET} {profil} {options} "
-        "config --format json"
-    )
-    if res.rc != 0:
-        pytest.fail(message(
-            en=f"Compose cannot resolve {fichiers}: {res.stderr[-400:]}",
-            fr=f"Compose ne résout pas {fichiers} : {res.stderr[-400:]}",
-        ))
-    return json.loads(res.stdout)
-
-
-def _montages(service: dict) -> list[dict]:
-    """Les montages déclarés par un service dans la configuration effective."""
-    return service.get("volumes") or []
 
 
 def _fichier(host, chemin: str) -> str:
@@ -107,173 +56,137 @@ def _fichier(host, chemin: str) -> str:
     return f.content_string
 
 
-def test_le_deploiement_tourne_sans_aucun_montage(host) -> None:
-    """L'état final, et il se lit sur le conteneur, pas sur un fichier.
+def _config(host, fichiers: list[str], profils: list[str] | None = None) -> dict:
+    """La configuration EFFECTIVE de `-f base -f variante`.
 
-    DEUX FAITS QUI NE SE SÉPARENT PAS. Le conteneur ne porte aucun montage, et
-    le service rend la version de l'IMAGE. Le premier pourrait être obtenu en
-    oubliant de lancer la pile ; le second prouve qu'elle tourne vraiment, et
-    qu'elle lit bien ce que l'image porte.
+    Les chemins et profils sont des constantes du lab : ils sont écrits dans la
+    commande, parce que testinfra échapperait une liste passée par `%s` comme un
+    seul argument.
     """
-    releve = _releve(host)
-
-    res = host.run(
-        "docker container inspect %s --format %s",
-        "dsoxlab-variantes-app", "{{json .Mounts}}",
-    )
+    options = " ".join(f"-f {f}" for f in fichiers)
+    profil = " ".join(f"--profile {p}" for p in (profils or []))
+    res = host.run(f"cd {ATELIER} && docker compose -p {PROJET} {profil} {options} config --format json")
     if res.rc != 0:
         pytest.fail(message(
-            en="container `dsoxlab-variantes-app` does not exist. The "
-               "deployment variant has to be up.",
-            fr="le conteneur `dsoxlab-variantes-app` n'existe pas. La variante "
-               "de déploiement doit tourner.",
+            en=f"Compose cannot resolve {fichiers}: {res.stderr[-400:]}",
+            fr=f"Compose ne résout pas {fichiers} : {res.stderr[-400:]}",
         ))
-    montages = json.loads(res.stdout)
-    assert not montages, message(
-        en=f"the running container carries {len(montages)} mount(s), and the "
-           "deployment variant must carry none:\n"
-           f"  {[m.get('Destination') for m in montages]}\n"
-           "A development mount left behind in deployment is the classic "
-           "incident.",
-        fr=f"le conteneur en service porte {len(montages)} montage(s), et la "
-           "variante de déploiement ne doit en porter aucun :\n"
-           f"  {[m.get('Destination') for m in montages]}\n"
-           "Un montage de développement oublié en déploiement est l'incident "
-           "classique.",
+    return json.loads(res.stdout)
+
+
+def _publie(app: dict) -> set[tuple[str, int, int]]:
+    return {
+        (p.get("host_ip", ""), int(p.get("published", 0) or 0), int(p.get("target", 0)))
+        for p in app.get("ports") or []
+    }
+
+
+def _repond(host, port: int) -> str:
+    lu = ""
+    for _ in range(10):
+        res = host.run("curl --noproxy '*' --silent --max-time 3 http://127.0.0.1:%s/", str(port))
+        lu = res.stdout.strip()
+        if lu:
+            break
+        host.run("sleep 1")
+    return lu
+
+
+def test_la_recette_publie_son_port_et_repond_recette(host) -> None:
+    _fichier(host, RECETTE)
+    app = _config(host, [BASE, RECETTE])["services"]["app"]
+    assert app.get("environment", {}).get("PALIER") == "recette", message(
+        en="with the recette variant, app must get PALIER=recette.",
+        fr="avec la variante de recette, app doit recevoir PALIER=recette.",
     )
-
-    rendu = host.run("curl --noproxy '*' --fail --silent --max-time 8 %s", URL)
-    assert rendu.rc == 0, message(
-        en="the service does not answer on 127.0.0.1:18081.",
-        fr="le service ne répond pas sur 127.0.0.1:18081.",
+    assert ("127.0.0.1", PORT_RECETTE, 8080) in _publie(app), message(
+        en=f"with the recette variant, app must publish 8080 on 127.0.0.1:{PORT_RECETTE}.",
+        fr=f"avec la variante de recette, app doit publier 8080 sur 127.0.0.1:{PORT_RECETTE}.",
     )
-    assert rendu.stdout.strip() == releve["version_image"], message(
-        en=f"the service answers `{rendu.stdout.strip()}`, which is not the "
-           "image's version. Without a mount it reads what the image carries.",
-        fr=f"le service répond `{rendu.stdout.strip()}`, qui n'est pas la "
-           "version de l'image. Sans montage, il lit ce que l'image porte.",
-    )
-
-
-def test_la_variante_de_developpement_monte_les_sources(host) -> None:
-    """Le montage, dans la configuration effective PUIS à l'exécution.
-
-    La configuration dit ce qui est déclaré ; l'exécution dit ce qui se passe.
-    Les deux sont vérifiées, parce qu'un montage peut être déclaré sur le
-    mauvais chemin et ne rien monter du tout.
-
-    DANS UN PROJET À PART, pour ne pas remplacer la pile de déploiement, et
-    retiré dans un `finally` même si le contrôle échoue.
-    """
-    releve = _releve(host)
-    _fichier(host, DEV)
-
-    config = _config(host, [BASE, DEV])
-    app = config.get("services", {}).get("app")
-    assert app, message(
-        en="the development variant resolves no `app` service.",
-        fr="la variante de développement ne résout aucun service `app`.",
-    )
-    montages = _montages(app)
-    assert any(
-        m.get("target") == "/app/src" for m in montages
-    ), message(
-        en=f"the development variant declares no mount onto /app/src:\n"
-           f"  {[m.get('target') for m in montages] or 'none'}",
-        fr=f"la variante de développement ne déclare aucun montage sur "
-           f"/app/src :\n"
-           f"  {[m.get('target') for m in montages] or 'aucun'}",
-    )
-
     try:
-        monte = host.run(
-            "cd %s && docker compose -p %s -f %s -f %s run --rm --no-deps "
-            "--entrypoint cat app /app/src/version.txt",
-            ATELIER, PROJET_DEV, BASE, DEV,
+        up = host.run(f"cd {ATELIER} && docker compose -p {PROJET_RECETTE} -f {BASE} -f {RECETTE} up -d --pull never")
+        assert up.rc == 0, message(
+            en=f"the recette variant does not start: {up.stderr[-400:]}",
+            fr=f"la variante de recette ne démarre pas : {up.stderr[-400:]}",
         )
-        assert monte.rc == 0, message(
-            en=f"the development variant cannot be run: {monte.stderr[-400:]}",
-            fr=f"la variante de développement ne peut pas être lancée : "
-               f"{monte.stderr[-400:]}",
-        )
-        assert releve["version_source"] in monte.stdout, message(
-            en=f"the development variant reads `{monte.stdout.strip()}`, not "
-               "the disk's version. Its mount declares the wrong path: nothing "
-               "is actually mounted.",
-            fr=f"la variante de développement lit `{monte.stdout.strip()}`, pas "
-               "la version du disque. Son montage désigne le mauvais chemin : "
-               "rien n'est monté en réalité.",
+        lu = _repond(host, PORT_RECETTE)
+        assert lu == "palier=recette", message(
+            en=f"the recette variant answers `{lu or '(nothing)'}` instead of `palier=recette`.",
+            fr=f"la variante de recette répond `{lu or '(rien)'}` au lieu de `palier=recette`.",
         )
     finally:
-        host.run(
-            "cd %s && docker compose -p %s -f %s -f %s down --remove-orphans",
-            ATELIER, PROJET_DEV, BASE, DEV,
+        host.run(f"cd {ATELIER} && docker compose -p {PROJET_RECETTE} -f {BASE} -f {RECETTE} down --remove-orphans")
+
+
+def test_la_production_tourne_et_repond_production(host) -> None:
+    _fichier(host, PRODUCTION)
+    app = _config(host, [BASE, PRODUCTION])["services"]["app"]
+    assert app.get("environment", {}).get("PALIER") == "production" and ("127.0.0.1", PORT_PRODUCTION, 8080) in _publie(app), message(
+        en=f"with the production variant, app must get PALIER=production and publish 8080 on 127.0.0.1:{PORT_PRODUCTION}.",
+        fr=f"avec la variante de production, app doit recevoir PALIER=production et publier 8080 sur 127.0.0.1:{PORT_PRODUCTION}.",
+    )
+    assert all(port != PORT_RECETTE for _, port, _ in _publie(app)), message(
+        en=f"the production variant must not publish the recette port {PORT_RECETTE}.",
+        fr=f"la variante de production ne doit pas publier le port de recette {PORT_RECETTE}.",
+    )
+    found = host.run(
+        "docker ps -q --filter %s --filter %s",
+        f"label=com.docker.compose.project={PROJET}", "label=com.docker.compose.service=app",
+    )
+    assert found.rc == 0 and len(found.stdout.split()) == 1, message(
+        en=f"the production variant must be running in project {PROJET}.",
+        fr=f"la variante de production doit tourner dans le projet {PROJET}.",
+    )
+    lu = _repond(host, PORT_PRODUCTION)
+    assert lu == "palier=production", message(
+        en=f"the running service answers `{lu or '(nothing)'}` instead of `palier=production`.",
+        fr=f"le service en marche répond `{lu or '(rien)'}` au lieu de `palier=production`.",
+    )
+
+
+def test_la_sauvegarde_n_existe_que_sous_son_profil_en_production(host) -> None:
+    _fichier(host, PRODUCTION)
+    _fichier(host, RECETTE)
+    sans = _config(host, [BASE, PRODUCTION])["services"]
+    assert "sauvegarde" not in sans, message(
+        en="the sauvegarde service appears without its profile being requested.",
+        fr="le service sauvegarde apparaît sans que son profil soit demandé.",
+    )
+    avec = _config(host, [BASE, PRODUCTION], profils=["sauvegarde"])["services"]
+    assert "sauvegarde" in avec, message(
+        en="with --profile sauvegarde, the production variant must declare a sauvegarde service.",
+        fr="avec --profile sauvegarde, la variante de production doit déclarer un service sauvegarde.",
+    )
+    assert avec["sauvegarde"].get("image") == avec["app"].get("image"), message(
+        en="sauvegarde must use the same image as app.",
+        fr="sauvegarde doit utiliser la même image que app.",
+    )
+    recette = _config(host, [BASE, RECETTE], profils=["sauvegarde"])["services"]
+    assert "sauvegarde" not in recette, message(
+        en="the sauvegarde service belongs to production only: the recette variant must not declare it.",
+        fr="le service sauvegarde appartient à la production seule : la variante de recette ne doit pas le déclarer.",
+    )
+
+
+def test_la_base_reste_intacte_et_les_variantes_la_derivent(host) -> None:
+    releve = _releve(host)
+    empreinte = host.run("sha256sum %s", BASE)
+    assert empreinte.rc == 0 and empreinte.stdout.split()[0] == releve["base_sha256"], message(
+        en="the base file has been modified. Derive it, do not edit it.",
+        fr="le fichier de base a été modifié. Dérivez-le, ne le modifiez pas.",
+    )
+    for chemin in (RECETTE, PRODUCTION):
+        try:
+            variante = yaml.safe_load(_fichier(host, chemin))
+        except yaml.YAMLError:
+            variante = None
+        assert isinstance(variante, dict), message(
+            en=f"{chemin} is missing or is not a Compose file.",
+            fr=f"{chemin} est absent ou n'est pas un fichier Compose.",
         )
-
-
-def test_le_fichier_de_base_ne_porte_aucun_montage(host) -> None:
-    """La variante se DÉRIVE, elle ne se glisse pas dans la base.
-
-    Le montage doit venir de la variante de développement, et d'elle seule. Le
-    mettre dans le fichier de base donnerait le même résultat en développement,
-    et ramènerait l'incident exact que le lab fait éviter : le déploiement lit
-    ce fichier aussi.
-    """
-    config = _config(host, [BASE])
-    for nom, service in config.get("services", {}).items():
-        montages = _montages(service)
-        assert not montages, message(
-            en=f"the base file declares a mount on `{nom}`:\n"
-               f"  {[m.get('target') for m in montages]}\n"
-               "Derive the variants instead: deployment reads this file too.",
-            fr=f"le fichier de base déclare un montage sur `{nom}` :\n"
-               f"  {[m.get('target') for m in montages]}\n"
-               "Dérivez les variantes : le déploiement lit ce fichier aussi.",
+        app = (variante.get("services") or {}).get("app") or {}
+        repris = sorted(k for k in ("image", "build", "command", "entrypoint") if k in app)
+        assert not repris, message(
+            en=f"{chemin} redeclares {repris} on app: a variant only adds what differs from the base.",
+            fr=f"{chemin} redéclare {repris} sur app : une variante n'ajoute que ce qui diffère de la base.",
         )
-    _fichier(host, DEPLOIEMENT)
-    deploiement = _config(host, [BASE, DEPLOIEMENT])
-    app = deploiement.get("services", {}).get("app")
-    assert app, message(
-        en="the deployment variant resolves no `app` service.",
-        fr="la variante de déploiement ne résout aucun service `app`.",
-    )
-    montages = _montages(app)
-    assert not montages, message(
-        en=f"the deployment variant declares {len(montages)} mount(s), and it "
-           f"must declare none: {[m.get('target') for m in montages]}",
-        fr=f"la variante de déploiement déclare {len(montages)} montage(s), et "
-           f"elle ne doit en déclarer aucun : "
-           f"{[m.get('target') for m in montages]}",
-    )
-
-
-def test_le_service_optionnel_n_apparait_que_sous_son_profil(host) -> None:
-    """Un profil n'est pas un commentaire : il retire le service de la
-    résolution.
-
-    LE CONTRÔLE REGARDE LES DEUX SENS, et il faut les deux. Qu'un service
-    optionnel apparaisse sous son profil ne prouve rien si on ne vérifie pas
-    qu'il disparaît sans lui : une variante qui aurait retiré le profil
-    passerait le premier sens.
-    """
-    sans = _config(host, [BASE, DEPLOIEMENT])
-    assert "debug" not in sans.get("services", {}), message(
-        en="the optional `debug` service appears without its profile being "
-           "requested. A profile is what keeps it out of the resolution.",
-        fr="le service optionnel `debug` apparaît sans que son profil soit "
-           "demandé. C'est le profil qui le tient hors de la résolution.",
-    )
-    avec = _config(host, [BASE, DEPLOIEMENT], profils=["debug"])
-    assert "debug" in avec.get("services", {}), message(
-        en="the optional `debug` service does not appear under its `debug` "
-           "profile. Deriving must not remove it.",
-        fr="le service optionnel `debug` n'apparaît pas sous son profil "
-           "`debug`. La dérivation ne doit pas le supprimer.",
-    )
-    dev_sans = _config(host, [BASE, DEV])
-    assert "debug" not in dev_sans.get("services", {}), message(
-        en="the optional `debug` service appears in the development variant "
-           "without its profile being requested.",
-        fr="le service optionnel `debug` apparaît dans la variante de "
-           "développement sans que son profil soit demandé.",
-    )

@@ -1,82 +1,40 @@
-# A development mount that went to production
+# A staging and a production drawn from the same file
 
 ## The situation
 
-The team has a single Compose file, and two ways of using it. In development the
-sources are mounted into the container: you edit, you reload, you do not
-rebuild. In deployment nothing is mounted, and the image carries everything.
+In `/opt/lab-variantes`, on `docker.lab`, a base file `compose.yaml` declares an
+`app` service. Its image answers `palier=` followed by the `PALIER` environment
+variable. The base file sets `PALIER=base` and publishes **no** port.
 
-For six months both uses have lived in the same file, with commented-out lines
-that get uncommented "just for one test".
-
-Last month a rollout went out with the mount still active. The service was
-reading a host directory that did not exist on the production machine: it
-started, it answered, and it served a version three weeks old. Nobody saw it for
-two days, because the file itself looked right.
-
-You are asked to separate the two uses for good, and to leave nothing to
-uncommenting.
+The team wants two variants of that file, without copying or editing it: one for
+**staging** (`recette`), one for **production**. Production also has a backup
+service, started only on demand.
 
 ## Mission
 
-Derive from the base file a development variant that mounts the sources, and a
-deployment variant that mounts none. Leave the second one in service.
+Each variant is a file added on top of the base file, and is started with
+`docker compose -f compose.yaml -f compose.<variant>.yaml`. **Do not edit
+`compose.yaml`**, and do not redeclare `app`'s image or command in the
+variants: they come from the base file.
 
-The base file is not to be modified. What is expected in detail is in
-`/opt/lab-variantes/MISSION.md`.
+1. **`compose.recette.yaml`**: `app` gets `PALIER=recette` and publishes its
+   port `8080` on `127.0.0.1:18085`.
+2. **`compose.production.yaml`**: `app` gets `PALIER=production` and publishes
+   its port `8080` on `127.0.0.1:18086`. It also declares a **`sauvegarde`**
+   service, with the same image as `app`, that only exists under the
+   **`sauvegarde`** profile.
+3. Leave **production** running, in the Compose project `dsoxlab-variantes`.
 
-## What is asked
+## What the checks verify
 
-On `docker.lab`, a disposable Debian 13. In `/opt/lab-variantes`, a base
-`compose.yaml` **you do not modify**, and two things that do not state the same
-version:
+They read each variant's effective configuration, then the service that
+answers:
 
-- the **image** carries its own `version.txt`, frozen at build time;
-- the **disk** carries `src/version.txt`, with another value.
+- staging, started in a separate project, answers `palier=recette` on port
+  18085;
+- production is running and answers `palier=production` on port 18086;
+- `sauvegarde` appears with `--profile sauvegarde` on production, and nowhere
+  else;
+- the base file is untouched, and no variant copies `app`'s image or command.
 
-The service returns the version it reads at `/app/src/version.txt`. That is the
-whole measuring device: its answer says unambiguously whether it reads the image
-or the host's disk.
-
-It listens on `127.0.0.1:18081`.
-
-### 1. A development variant, which mounts the sources
-
-Write `/opt/lab-variantes/compose.dev.yaml`, to be **derived** from the base
-file and not copied from it. It mounts `/opt/lab-variantes/src` onto `/app/src`
-in the container, so that a change on disk shows without rebuilding.
-
-### 2. A deployment variant, which mounts none
-
-Write `/opt/lab-variantes/compose.deploiement.yaml`, derived from the same base
-file. It mounts **nothing**: the service reads the image's version there.
-
-A development mount left behind in deployment is the classic incident. It does
-not show in the base file, it shows in the **effective configuration**, and that
-is where the check looks.
-
-### 3. The deployment, up
-
-Leave the **deployment** variant in service, in the Compose project
-`dsoxlab-variantes`. That is the expected final state, and the service must
-answer the **image**'s version there.
-
-### 4. The optional service, under its profile
-
-The base file declares a `debug` service under the `debug` profile. Check that
-it stays **absent** from both variants' effective configuration as long as that
-profile is not requested, and **present** as soon as it is.
-
-You have nothing to write for this: you have to not break it while deriving.
-
-### The expected final state
-
-The deployment variant is running, with no mount at all, and serves the image's
-version. Both variant files exist, derive from the base file, and the base file
-is unchanged.
-
-### What is not graded
-
-How you derive: `include`, `extends`, several `-f`, or a `COMPOSE_FILE`. The
-check reads the effective configuration, which is the only thing that counts,
-and never the command you typed.
+The brief is also on the machine, in `/opt/lab-variantes/MISSION.md`.

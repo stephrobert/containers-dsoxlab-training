@@ -66,6 +66,15 @@
           RUN apk add --no-cache sqlite
           COPY migrate.sh app.sh /usr/local/bin/
           CMD ["/usr/local/bin/app.sh"]
+    - name: Noter si l'image de base était absente
+      # Le lab ne rend que ce qu'il a tiré. Jamais effacé ici : un setup
+      # rejoué sans nettoyage trouverait l'image et oublierait qu'elle vient
+      # du lab.
+      ansible.builtin.shell: |
+        if ! docker image inspect 'alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' >/dev/null 2>&1; then
+          : > '/var/tmp/dsoxlab-compose-tache-de-migration.socle-a-rendre'
+        fi
+      changed_when: false
     - name: Construire l'image
       ansible.builtin.command:
         cmd: docker build -t dsoxlab-compose-migrate:app /opt/lab-compose-migrate

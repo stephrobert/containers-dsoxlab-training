@@ -86,9 +86,12 @@ def _record_query(host, app, sql, nonce):
     ]))
 
 
-def test_one_shot_migration_and_successful_dependency(host):
-    services = _services(host)
-    _ready(host, services)
+def test_migrate_runs_once_and_app_stays_up(host):
+    _ready(host, _services(host))
+
+
+def test_app_waits_for_a_successful_migration(host):
+    _services(host)
     config = _compose(host, ["config", "--format", "json"])
     assert config.rc == 0, message(
         en="The Compose declaration must resolve.",
@@ -131,56 +134,60 @@ def test_rerunning_the_migration_preserves_new_application_records(host):
         )
 
 
-def test_cold_start_and_failed_migration_gate_on_isolated_volumes(host):
+def _trial(host, project, fail):
+    """Un projet jetable sur la même déclaration : volume vide, ou migration en échec."""
     main = _services(host)
     _ready(host, main)
     main_volume = main["app"]["Mounts"][0]["Name"]
-    for project, fail in (("dsoxlab-migration-cold", False), ("dsoxlab-migration-failed", True)):
-        config = _compose(host, ["config", "--format", "json"], project)
-        assert config.rc == 0, message(
-            en="The isolated trial configuration must resolve.",
-            fr="La configuration d'essai isolé doit être résolue.",
-        )
-        resolved = json.loads(config.stdout)
-        assert all(v.get("name", "").startswith(f"{project}_") and v.get("name") != main_volume and not v.get("external") for v in resolved.get("volumes", {}).values()) and all(
-            n.get("name", "").startswith(f"{project}_") and not n.get("external") for n in resolved.get("networks", {}).values()
-        ) and all(not s.get("container_name") for s in resolved["services"].values()), message(
-            en="Use project-scoped volume, network and container names so trials cannot touch the learner's database.",
-            fr="Gardez les noms de volume, réseau et conteneur propres au projet pour isoler les essais de la base apprenante.",
-        )
-        try:
-            if fail:
-                written = host.run("printf %s > %s", "services:\n  migrate:\n    command: [sh, -c, 'exit 42']\n", f"{ROOT}/failure.yaml")
-                assert written.rc == 0, message(
-                    en="Cannot prepare the controlled migration failure.",
-                    fr="Impossible de préparer l'échec contrôlé de migration.",
-                )
-            result = _compose(host, ["up", "-d", "--no-build", "--pull", "never"], project, fail)
-            if not fail:
-                assert result.rc == 0, message(
-                    en=f"A fresh empty volume must be migrated automatically: {result.stderr[-500:]}",
-                    fr=f"Un nouveau volume vide doit être migré automatiquement : {result.stderr[-500:]}",
-                )
-                _ready(host, _services(host, project))
-            else:
-                found = host.run("docker ps -aq --filter %s --filter %s", f"label=com.docker.compose.project={project}", "label=com.docker.compose.service=app")
-                assert found.rc == 0, message(
-                    en="Cannot inspect the application after failed migration.",
-                    fr="Impossible d'inspecter l'application après l'échec de migration.",
-                )
-                states = host.run(shlex.join(["docker", "inspect", *found.stdout.split()])) if found.stdout.strip() else None
-                assert result.rc != 0 and (states is None or (states.rc == 0 and all(c["State"]["Status"] == "created" for c in json.loads(states.stdout)))), message(
-                    en="A failed migration must prevent app from starting at all, not merely make app crash.",
-                    fr="Une migration échouée doit empêcher tout démarrage de app, pas simplement provoquer son plantage.",
-                )
-        finally:
-            cleaned = _compose(host, ["down", "--volumes", "--remove-orphans"], project, fail)
-            assert cleaned.rc == 0, message(
-                en=f"Cannot clean the isolated trial project: {cleaned.stderr[-500:]}",
-                fr=f"Impossible de nettoyer le projet d'essai isolé : {cleaned.stderr[-500:]}",
-            )
-    removed = host.run("rm -f %s", f"{ROOT}/failure.yaml")
-    assert removed.rc == 0, message(
-        en="Cannot remove the trial override.",
-        fr="Impossible de retirer la surcharge d'essai.",
+    config = _compose(host, ["config", "--format", "json"], project)
+    assert config.rc == 0, message(
+        en="The isolated trial configuration must resolve.",
+        fr="La configuration d'essai isolé doit être résolue.",
     )
+    resolved = json.loads(config.stdout)
+    assert all(v.get("name", "").startswith(f"{project}_") and v.get("name") != main_volume and not v.get("external") for v in resolved.get("volumes", {}).values()) and all(
+        n.get("name", "").startswith(f"{project}_") and not n.get("external") for n in resolved.get("networks", {}).values()
+    ) and all(not s.get("container_name") for s in resolved["services"].values()), message(
+        en="Use project-scoped volume, network and container names so trials cannot touch the learner's database.",
+        fr="Gardez les noms de volume, réseau et conteneur propres au projet pour isoler les essais de la base apprenante.",
+    )
+    try:
+        if fail:
+            written = host.run("printf %s > %s", "services:\n  migrate:\n    command: [sh, -c, 'exit 42']\n", f"{ROOT}/failure.yaml")
+            assert written.rc == 0, message(
+                en="Cannot prepare the controlled migration failure.",
+                fr="Impossible de préparer l'échec contrôlé de migration.",
+            )
+        result = _compose(host, ["up", "-d", "--no-build", "--pull", "never"], project, fail)
+        if not fail:
+            assert result.rc == 0, message(
+                en=f"A fresh empty volume must be migrated automatically: {result.stderr[-500:]}",
+                fr=f"Un nouveau volume vide doit être migré automatiquement : {result.stderr[-500:]}",
+            )
+            _ready(host, _services(host, project))
+        else:
+            found = host.run("docker ps -aq --filter %s --filter %s", f"label=com.docker.compose.project={project}", "label=com.docker.compose.service=app")
+            assert found.rc == 0, message(
+                en="Cannot inspect the application after failed migration.",
+                fr="Impossible d'inspecter l'application après l'échec de migration.",
+            )
+            states = host.run(shlex.join(["docker", "inspect", *found.stdout.split()])) if found.stdout.strip() else None
+            assert result.rc != 0 and (states is None or (states.rc == 0 and all(c["State"]["Status"] == "created" for c in json.loads(states.stdout)))), message(
+                en="A failed migration must prevent app from starting at all, not merely make app crash.",
+                fr="Une migration échouée doit empêcher tout démarrage de app, pas simplement provoquer son plantage.",
+            )
+    finally:
+        cleaned = _compose(host, ["down", "--volumes", "--remove-orphans"], project, fail)
+        host.run("rm -f %s", f"{ROOT}/failure.yaml")
+        assert cleaned.rc == 0, message(
+            en=f"Cannot clean the isolated trial project: {cleaned.stderr[-500:]}",
+            fr=f"Impossible de nettoyer le projet d'essai isolé : {cleaned.stderr[-500:]}",
+        )
+
+
+def test_a_fresh_empty_volume_is_migrated_in_a_separate_project(host):
+    _trial(host, "dsoxlab-migration-cold", fail=False)
+
+
+def test_a_failed_migration_keeps_app_from_starting(host):
+    _trial(host, "dsoxlab-migration-failed", fail=True)

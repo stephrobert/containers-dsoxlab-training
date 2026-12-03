@@ -1,4 +1,4 @@
-# Two variants from one base, and no dev mount left in deployment
+# Derive a staging and a production from one Compose base file
 
 The lesson assembles a base and its variants, and reads the effective
 configuration. This course adds five situations: a relative path that changes
@@ -18,8 +18,8 @@ Start the lab:
 dsoxlab run compose-profils-et-variantes
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. Write a base, and a
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. Write a base, and a
 variant stored in a subdirectory. **Keep the same terminal until the cleanup**:
 the variables only exist in it.
 
@@ -74,6 +74,10 @@ The relative paths of all the files start from the directory of the first `-f`.
 In the second order, the mount points to a directory that does not exist, and
 Compose says nothing.
 
+The second call carries `-p essai-formes` for the same reason: without it,
+Compose would take the project name from that directory, and the project
+would be called `variantes`.
+
 ## 🔍 Exercise 2: comparing two variants
 
 Compare the effective configurations, not the files:
@@ -104,7 +108,7 @@ Write a variant with the wrong name, without then with an image:
 ```bash
 printf 'services:\n  servise:\n    restart: always\n' > faute.yaml
 docker compose -f compose.yaml -f faute.yaml config -q
-printf '    image: alpine\n' >> faute.yaml
+printf '    image: %s\n' "$IMAGE" >> faute.yaml
 docker compose -f compose.yaml -f faute.yaml config -q; echo "code: $?"
 docker compose -f compose.yaml -f faute.yaml config --services | sort
 ```
@@ -178,7 +182,12 @@ With `-p`, Compose finds the containers by their project label and removes
 
 ## 🧹 Cleanup
 
+The `down` removes what a skipped exercise would have left, `aide` profile
+included. If there is nothing to remove, Compose says so on standard error: the
+`2> /dev/null` hides that warning.
+
 ```bash
+docker compose -p essai-formes --profile aide down --remove-orphans 2> /dev/null
 cd ~
 rm -r ~/essai-formes
 docker ps -a --format '{{.Names}}' | grep -c '^essai-'

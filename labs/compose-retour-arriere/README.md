@@ -19,8 +19,8 @@ Start the lab:
 dsoxlab run compose-retour-arriere
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. The `fabrique`
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. The `fabrique`
 function builds a version under a tag, `version` reads the running one. **Keep
 the same terminal until the cleanup**: the variables only exist in it.
 
@@ -92,8 +92,11 @@ pull access denied for essai-appli
 2
 ```
 
-With the tag moved, nothing held version 1 any more once its container was
-replaced. Compose then looks for it in a registry, where it was never
+With the tag moved, nothing holds version 1 any more. With the containerd
+image store, the one of a fresh Docker 29, it does not even stay as a dangling
+image: `docker image ls --filter dangling=true` does not show it, and
+`docker image inspect` no longer finds it as soon as the tag has moved, even
+if a container still runs on it. Compose then looks for it in a registry, where it was never
 published. The service itself goes on with version 2: the failure broke
 nothing, but there is no way back.
 
@@ -117,8 +120,9 @@ essai-appli:stable
 essai-appli:3.0
 ```
 
-Each version keeps its name, hence its image: the rollback works. `config
---images` shows what Compose would deploy. Without the variable, it is still
+Each version has its own name, and the rollback works. But a tag can be
+rewritten, like `stable` in exercise 1: only the digest guarantees the image.
+`config --images` shows what Compose would deploy. Without the variable, it is still
 `stable`: write the version in a file, otherwise the next `up -d` will forget
 it.
 

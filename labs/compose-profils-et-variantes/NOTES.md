@@ -2,37 +2,34 @@
 
 **Public :** l'apprenant.
 
-Un fichier d'entrée déclare, une configuration effective décide. Ce lab fait
-mesurer l'écart, sur le cas qui coûte le plus cher : un montage de
-développement oublié en déploiement.
+Un fichier de base, deux surcharges : la recette et la production. Ce lab fait
+dériver sans recopier, et lire la configuration effective plutôt que le fichier
+d'entrée.
 
 ## Ce que vous saurez faire
 
 - Dériver deux variantes d'un même fichier de base, sans jamais le modifier.
-- Lire la **configuration effective** plutôt que le fichier d'entrée, et dire
-  pourquoi c'est la seule lecture qui vaut.
-- Reconnaître un montage de développement actif en déploiement, et le cas
-  particulièrement sournois où il ne monte rien du tout.
+- N'écrire dans une variante que ce qui diffère de la base.
 - Tenir un service optionnel hors de la résolution par un profil, et le faire
   apparaître à la demande.
 
 ## Comment c'est noté
 
-Quatre contrôles de poids égal :
+Quatre contrôles de poids égal, chacun sur ce que l'apprenant a écrit :
 
-1. la variante de déploiement **tourne**, sans aucun montage, et sert la version
-   de l'image ;
-2. la variante de développement monte bien les sources, vérifié dans la
-   configuration effective **et** à l'exécution ;
-3. le fichier de base ne porte aucun montage, et la variante de déploiement
-   n'en déclare aucun ;
-4. le service optionnel est absent sans son profil, et présent avec.
+1. la recette, lancée dans un projet à part, répond `palier=recette` sur le port
+   18085 ;
+2. la production tourne dans `dsoxlab-variantes` et répond `palier=production`
+   sur le port 18086, sans publier le port de recette ;
+3. `sauvegarde` n'apparaît qu'avec `--profile sauvegarde` sur la production, et
+   jamais dans la recette ;
+4. le fichier de base est intact (empreinte relevée au setup), et aucune
+   variante ne redéclare l'image, la commande ou le point d'entrée de `app`.
 
-L'appareil de mesure est l'écart entre deux versions : l'image porte la sienne,
-le disque en porte une autre. La réponse du service dit lequel des deux il lit.
+Le fichier de base pose `PALIER=base` et ne publie aucun port : une variante
+vide ne rapporte rien.
 
-## Ce que le lab ne fait pas
+## Ce que le lab impose
 
-Il ne vous impose aucune mécanique de dérivation. `include`, `extends`,
-plusieurs `-f`, un `COMPOSE_FILE` : tout convient, parce que le contrôle lit le
-résultat et non la méthode.
+La dérivation par surcharge : `-f compose.yaml -f compose.<variante>.yaml`.
+C'est la forme que la leçon enseigne, et celle que les contrôles résolvent.

@@ -306,9 +306,9 @@ consensus and its control state to protect.
 | `compose-tache-de-migration` | Gate application startup on a successful migration | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/sante-et-ordre-de-demarrage/#mettre-en-pratique) |
 | `compose-secrets` | Give each Compose service its own secret, and rotate one | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/secrets/#mettre-en-pratique) |
 | `compose-sante-et-dependances` | Wait for readiness, not just a running container | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/sante-et-ordre-de-demarrage/#mettre-en-pratique) |
-| `compose-ressources` | Enforce Compose resource budgets on the engine | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/ressources-et-redemarrage/#mettre-en-pratique) |
+| `compose-ressources` | Cap a night job without choking the front desk with Compose budgets | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/ressources-et-redemarrage/#mettre-en-pratique) |
 | `compose-plusieurs-environnements` | Deploy isolated development and production Compose projects | c6 | - | 2 VMs | [guide](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/promouvoir-un-artefact/#mettre-en-pratique) |
-| `compose-profils-et-variantes` | Two variants from one base, and no dev mount left in deployment | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/variantes-de-deploiement/) |
+| `compose-profils-et-variantes` | Derive a staging and a production from one Compose base file | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/variantes-de-deploiement/) |
 | `epreuve-fiabiliser-une-stack` | The stack that only works on the second try | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/epreuves/fiabiliser-une-stack/#passer-lépreuve) |
 
 ### Operate a Compose application
@@ -317,7 +317,7 @@ consensus and its control state to protect.
 |---|---|---|---|---|---|
 | `compose-retour-arriere` | Roll back a release, and refuse the one that would lose data | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/mettre-a-jour-et-revenir-en-arriere/) |
 | `compose-correlation-et-saturation` | Correlate business requests and attribute CPU saturation | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/journaux-et-saturation/#mettre-en-pratique) |
-| `compose-sauver-et-restaurer` | Back up a Compose stack, and restore it elsewhere | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/sauvegarder-et-restaurer/) |
+| `compose-sauver-et-restaurer` | Bring a Compose stack back from its nightly backups | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/sauvegarder-et-restaurer/) |
 | `epreuve-remettre-une-stack-en-service` | Bring a Compose stack back into service | c4 | - | 1 VM | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/epreuves/remettre-une-stack-en-service/#passer-lépreuve) |
 | `epreuve-restaurer-une-stack` | Restore a stack on another host, data included | c4 | - | 2 VMs | [guide](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/epreuves/3-exploiter-et-restaurer-une-stack/#passer-lépreuve) |
 
