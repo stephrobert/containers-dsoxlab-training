@@ -133,7 +133,8 @@ def test_la_reponse_nomme_le_digest_reel_du_tag(host) -> None:
            f"que {TAG} désigne aujourd'hui.",
     )
     reel = _digest_reel(host, TAG)
-    assert annonce == reel, message(
+    # Les deux formes portent la même empreinte : voir `_empreinte`.
+    assert _empreinte(annonce) == _empreinte(reel), message(
         en=f"the digest you state is not the image {TAG} points at.\n"
            f"  stated : {annonce}\n"
            f"  actual : {reel}\n"

@@ -36,6 +36,16 @@
         groups: docker
         append: true
 
+    - name: Noter si alpine:3.24.3 était absente
+      # Le cours tire alpine. Le lab ne rend que ce qu'il a trouvé absent. Jamais
+      # effacée ici : un setup rejoué sans nettoyage trouverait l'image et
+      # oublierait qu'elle vient du lab.
+      ansible.builtin.shell: |
+        if ! docker image inspect 'alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' >/dev/null 2>&1; then
+          : > '/var/tmp/dsoxlab-images-identifier-image.alpine-a-rendre'
+        fi
+      changed_when: false
+
     - name: Déposer le répertoire de travail de la mission
       ansible.builtin.file:
         path: /opt/lab-images
@@ -151,4 +161,6 @@
           Une ligne par entrée, sans espace autour du signe egal.
 
           Le digest d'une image locale se lit dans ses metadonnees, pas dans
-          son tag. `skopeo` sait lire une image sans la lancer.
+          son tag. Le digest attendu est celui que rapporte le demon Docker
+          de cette machine : un outil qui reconstruit le manifeste, comme
+          skopeo, peut en calculer un autre.

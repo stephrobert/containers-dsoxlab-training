@@ -23,7 +23,7 @@ attraper de tout cela : les défauts sont dans l'image, pas dans le programme.
 | Elle fait son travail | `POST /ticket` répond 201 et délivre le numéro suivant, `GET /tickets` rend le nombre de tickets délivrés |
 | Elle se configure | sans `GUICHET_SITE` elle s'arrête aussitôt, avec un code non nul et un message qui nomme la variable ; avec elle, `/ouvert` mentionne le site |
 | Elle n'exige aucun privilège | le processus n'est pas root, et le service tourne encore quand le conteneur est lancé avec un système de fichiers en lecture seule, son dossier de données `/var/lib/guichet` étant le seul endroit inscriptible |
-| Elle s'arrête quand on le demande | `docker stop` la termine bien avant le délai de grâce de dix secondes, avec le code 0 ou 143, et le compteur est toujours là quand on remonte le même dossier de données |
+| Elle s'arrête quand on le demande | `docker stop` la termine en moins de trois secondes, avec le code 0 ou 143, et le compteur est toujours là quand on remonte le même dossier de données |
 
 ## Énoncé
 
@@ -48,26 +48,32 @@ Le service répond à `GET /ouvert` par un 200 sur le port `8099`, **par un port
 publié**. Une image qui tourne sans être joignable ainsi, ou qui s'arrête au
 démarrage, est refusée. N'attendez pas un temps fixe : bornez l'attente.
 
-### 3. Il refuse une configuration mal vérifiée
+### 3. Il refuse une image qui fait mal son travail
+
+`POST /ticket` répond **201** et délivre le numéro suivant : `1` au premier
+ticket d'un dossier de données neuf, puis `2`. `GET /tickets` rend le nombre de
+tickets délivrés.
+
+### 4. Il refuse une configuration mal vérifiée
 
 Sans `GUICHET_SITE`, le service doit s'arrêter vite, avec un code **non nul** et
 un message qui nomme la variable. Une image qui s'arrête avec le code 0, ou qui
 démarre quand même, est refusée.
 
-### 4. Il refuse une image qui en demande trop
+### 5. Il refuse une image qui en demande trop
 
 Le processus ne doit pas tourner en root, et le service doit tourner encore
 quand le conteneur est lancé en lecture seule, avec `/var/lib/guichet` pour seul
 endroit inscriptible.
 
-### 5. Il refuse une image qui s'arrête mal
+### 6. Il refuse une image qui s'arrête mal
 
-`docker stop` doit terminer le conteneur bien avant dix secondes, avec le code 0
+`docker stop` doit terminer le conteneur en moins de trois secondes, avec le code 0
 ou 143, et le compteur doit survivre : après avoir monté le même dossier de
 données dans un nouveau conteneur, `GET /tickets` rend le nombre de tickets
 délivrés avant l'arrêt.
 
-### 6. Il refuse ce qu'il ne peut pas juger
+### 7. Il refuse ce qu'il ne peut pas juger
 
 Sans argument, ou avec le nom d'une image qui n'existe pas, il rend un code non
 nul.

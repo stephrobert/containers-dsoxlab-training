@@ -1,18 +1,16 @@
-# A layer weighing seven times its content
+# An image that carries its catalogue three times
 
 ## The situation
 
-An image takes 101 MB of **disk space** for an application that occupies six.
-You go inside to understand, and you find nothing: the build cache is not there,
-the useful artefacts are, the container is correct.
+An application serves a catalogue of about 24 MB, adapted to the site where it
+runs. Yet its image weighs far more than its base and its catalogue together.
 
-The Dockerfile does clean up. You reread it three times without seeing
-anything, because there is nothing to see: the cleanup is simply **one
-instruction too late**.
+You go inside to understand, and you find nothing wrong: one catalogue, for the
+right site, and the program that serves it. The Dockerfile downloads nothing,
+builds nothing and has no cache to clean. The rule of the lesson, clean up in
+the same instruction, finds nothing to fix here.
 
-And the layer carrying them weighs **44 MB** according to `docker history`,
-seven times the 6 MB it ships. That space is taken on every disk that pulls the
-image, and deleting it later does not take it out of the layer.
+The megabytes are somewhere else. It is up to you to find where.
 
 ## What is asked
 
@@ -20,62 +18,59 @@ On `docker.lab`, a throwaway Debian 13 with the engine running. The context is
 in `/opt/lab-taille/appli`:
 
 ```text
-Dockerfile      it WORKS, and the image weighs seven times its content
-attendus.txt    the three artefacts the application uses
-src/main.sh     the code, printing a token and the fabrication fingerprint
+Dockerfile      it WORKS, and the image weighs far more than its content
+catalogue.txt   the catalogue, marked @@SITE@@ where the site name goes
+main.sh         the code, printing a token and the first line of the catalogue
 ```
 
-**Start by building and weighing.** Then go inside the image: the build cache is
-not there, the artefacts are. Finally, weigh **each layer**.
+The site is written in `/opt/lab-taille/site`. The brief is also written to
+`/opt/MISSION.md`.
 
-The brief is also written to `/opt/MISSION.md`.
+**Start by building the Dockerfile as it is, under the name `appli:legere`, and
+by weighing.** Compare what `/opt/app` takes in the container with what the
+layers above the base `lab-taille:1.0` weigh.
 
-### 1. The image must work and carry its artefacts
+Then fix it, and rebuild `appli:legere`.
 
-`appli:legere` must print its token **and** a fabrication fingerprint, and carry
-the three artefacts from `attendus.txt`.
+### 1. The image serves the catalogue of the site
 
-This check exists for a precise reason: the fastest way to lighten an image is
-to stop putting anything in it. The fingerprint also proves the fabrication did
-run **in this image**.
+`appli:legere` prints its token, and carries `/opt/app/catalogue.txt` adapted to
+the site: every `@@SITE@@` marker replaced with its name, as the starting
+Dockerfile does.
 
-### 2. No layer may carry the cache
+This check exists for a precise reason: the fastest way to lighten this image is
+to stop adapting the catalogue, or to stop copying it.
 
-This is the heart of the lab, and the measurement that makes it visible.
+### 2. It carries no heavy file the application does not read
 
-The container shows nothing: a later layer deletes the cache, so it cannot be
-found in the assembled image. It is there all the same, **inside a layer**, and
-it is downloaded with it.
+The application reads `catalogue.txt` and `main.sh`. One more light file is
+tolerated. One more heavy file, visible in `/opt/app`, is refused.
 
-Measured on this machine: **44 MB** of layer for a cleanup played one
-instruction too late, **6.3 MB** when it is played in the same one.
+### 3. It carries no file twice
 
-### 3. The total size must stay close to what is needed
+The layers above the base must not weigh more than what `/opt/app` contains,
+within a margin.
 
-Two measurements rather than one, and they do not say the same thing.
+The container shows nothing of that weight: it only sees the last version of
+each file. The image ships every layer, and each one takes space on every disk
+that pulls it.
 
-One layer can stay under its ceiling while several, together, weigh twice what
-is needed: a cache written in two goes, or a second download, spreads out
-without ever making one large layer.
+The threshold is **computed**: `/opt/app` is weighed inside the image when the
+check runs. Nothing is written in the repository.
 
-The threshold is **computed**: the base is weighed, the artefacts too. Nothing is
-written in the repository.
+### 4. It still derives from the base
 
-### 4. The image must still derive from the base
+Flattening the image (`docker export` then `docker import`) puts it in a single
+layer, with no extra copy. That is refused.
 
-Flattening the image gives the right size, and it is refused.
+A flattened image no longer shares any layer with its base. Shared layers are
+what makes a registry store the base only once, and a host that already has it
+download only the difference. A flattened image is stored and transferred **in
+full**, for every variant.
 
-Measured here: 14.6 MB in **one** layer, exactly the weight of the correct
-writing. Both weighing checks would be green.
-
-And it no longer shares any layer with its base. Common layers are what make a
-registry store the base only once, and a host that already has it download only
-the difference. A flattened image is stored and transferred **in full**, for
-every variant.
-
-**Size is won in the instructions, not after the fact.**
+**The size is won in the instructions, not after the fact.**
 
 ### What is not graded
 
-The command you typed. The cleanup can be written in several ways as long as it
-happens in the instruction that created what it removes.
+How you fix it. Several ways of writing it reach the same state: what is checked
+is the image and its layers.

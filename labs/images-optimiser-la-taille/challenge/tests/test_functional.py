@@ -1,24 +1,25 @@
 """Tests fonctionnels du lab images-optimiser-la-taille : quatre contrôles de poids égal.
 
-CE QUE CE LAB PROUVE. Qu'une couche garde ce qu'une couche suivante supprime, et
-que le conteneur, lui, ne montre rien de ce poids : le cache n'y est pas
-visible, les artefacts utiles y sont. Le défaut ne se voit qu'à la pesée.
+CE QUE CE LAB PROUVE. Qu'une image peut porter deux fois le même fichier sans
+que rien ne le montre dans le conteneur. Deux causes sont posées par le setup,
+et aucune n'est celle que la leçon corrige (un nettoyage joué une instruction
+trop tard) :
 
-MESURÉ SUR docker.lab LE 2026-10-30, le même travail sous deux écritures :
+- un `RUN sed -i` modifie le catalogue APRÈS sa copie : la couche du `RUN`
+  enregistre le fichier entier une seconde fois, pour une ligne changée ;
+- `COPY .` emporte `catalogue.txt.orig`, la copie qu'une édition a laissée
+  dans le contexte.
 
-| Écriture | `DISK USAGE` | Couches | Plus grosse couche |
-| nettoyage dans l'instruction SUIVANTE | 101,1 Mo | 6 | **44,1 Mo** |
-| nettoyage dans la MÊME instruction | 25,6 Mo | 5 | 9,08 Mo |
+Le conteneur, lui, est juste : un seul catalogue visible, au bon site. Le
+défaut ne se voit qu'à la pesée des couches.
 
-ET UNE TROISIÈME MESURE, qui a décidé du quatrième contrôle. Aplatir l'image
-(`docker export | docker import`) donne 25,5 Mo elle aussi, en UNE couche, et
-elle ne partage plus aucune couche avec son socle. Un contrôle qui ne pèserait
-que le total récompenserait donc ce geste, qui fait stocker et transférer
-l'image entière pour chaque variante.
+UN CONTRÔLE PAR CAUSE. Le deuxième refuse la copie de sauvegarde, le troisième
+refuse le fichier porté deux fois. Une correction qui ne traite qu'une cause
+rend donc 3/4, et le message dit laquelle reste.
 
-AUCUN SEUIL N'EST ÉCRIT DANS CE FICHIER. Les contrôles pèsent le socle et les
-artefacts utiles au moment de la notation, et en dérivent ce qu'ils acceptent.
-Une valeur en dur serait fausse dès que le socle change de version.
+AUCUN SEUIL N'EST ÉCRIT DANS CE FICHIER. Les contrôles pèsent `/opt/app` dans
+l'image et le socle au moment de la notation, et en dérivent ce qu'ils
+acceptent.
 
 LES CONTENEURS D'ESSAI SONT NOMMÉS ET RETIRÉS, et c'est une leçon payée dans un
 lab voisin : `docker run --rm` rend la main avant que le moteur ait retiré le
@@ -38,52 +39,29 @@ IMAGE = "appli:legere"
 SOCLE = "lab-taille:1.0"
 ATELIER = "/opt/lab-taille"
 CONTEXTE = f"{ATELIER}/appli"
-ATTENDUS = f"{CONTEXTE}/attendus.txt"
-CODE = f"{CONTEXTE}/src/main.sh"
+ATTENDUS = f"{ATELIER}/attendus.txt"
+EMPREINTE = f"{ATELIER}/empreinte-attendue"
+SITE = f"{ATELIER}/site"
+CODE = f"{CONTEXTE}/main.sh"
 UTILE = "/opt/app"
-CACHE = "/var/cache/fabrique"
+CATALOGUE = f"{UTILE}/catalogue.txt"
 ESSAI = "dsoxlab-essai-taille"
 
-# LA MARGE ACCORDÉE AU-DESSUS DU STRICT NÉCESSAIRE, et elle vaut trois fois le
-# volume utile depuis une mesure qui a corrigé la précédente.
-#
-# CE QUE DEUX FOIS DONNAIT. Mesuré le 2026-11-02 sur Docker 29.9.2 en magasin
-# containerd : le socle pèse 12 964 983 octets, la bonne écriture 25 584 342,
-# et `du` voit 6 299 648 octets d'artefacts. Le plafond à deux fois valait donc
-# 25 564 279, soit 3 863 octets SOUS la bonne écriture elle-même. Le contrôle
-# refusait une solution juste à 0,015 % près : il ne mesurait plus le sujet du
-# lab, il mesurait du bruit, et il ne passait sur Docker 26 que par chance.
-#
-# POURQUOI LA COUCHE AJOUTÉE PÈSE LE DOUBLE DE CE QUE `du` VOIT, et ce n'est
-# pas une imprécision. `.Size` est le `DISK USAGE`, qui additionne le contenu
-# COMPRESSÉ et les couches DÉCOMPRESSÉES : un même octet y est donc compté deux
-# fois. Mesuré le 2026-11-03 sur un contenu incompressible, une couche de 6,3 Mo
-# d'artefacts pèse 12,6 Mo en `UNIQUE SIZE`, exactement le double.
-#
-# LA MARGE N'ABSORBE DONC PAS DU BRUIT, elle absorbe un doublement connu, plus
-# les métadonnées de couche. C'est ce qui la rend défendable à trois et
-# intenable à deux : la marge de deux était assise sur l'arête.
-#
-# CE QUE TROIS FOIS DONNE. Un plafond de 31 863 927 : la bonne écriture passe
-# avec 20 % de reste, et le nettoyage tardif est refusé par un facteur 3,95,
-# puisqu'il pèse 101 118 930 octets en `DISK USAGE`. Le seuil sépare de nouveau
-# DEUX MONDES, ce qu'il annonçait déjà.
-#
-# ET LES 44 Mo DU README EXISTENT BIEN. Une version de ce commentaire a soutenu
-# qu'ils avaient disparu, en comparant une COUCHE à un TOTAL : `docker history`
-# rend 44,1 Mo pour la couche fautive et 6,31 Mo pour celle de la bonne
-# écriture, sept fois moins, ce qui est le titre du lab. Les 101 Mo sont le
-# `DISK USAGE` de l'image entière. Deux colonnes, deux chiffres, tous les deux
-# justes.
-MARGE = 3.0
+# Ce que les couches ajoutées au socle peuvent peser, rapporté à ce que
+# `/opt/app` contient. La bonne écriture est à 1,0 ; le fichier porté deux fois
+# est à 2,0. La marge sépare deux mondes, elle ne départage pas des cas limites.
+MARGE = 1.3
+# Un fichier de plus dans /opt/app n'est refusé qu'au-delà de ce poids : un
+# Dockerfile ou un .dockerignore copié par `COPY .` ne pèse rien, une copie du
+# catalogue pèse des dizaines de mégaoctets.
+LOURD = 100 * 1000
 
-# L'hôte du `meta.yml`, et le même que `runtime.targets[].host` du lab.yaml.
 TARGET_HOST = "docker.lab"
 
 
 @pytest.fixture(scope="module")
 def host():
-    """La machine du lab, et surtout PAS le poste de travail.
+    """L'hôte du lab, joint par SSH à travers l'inventaire de dsoxlab.
 
     Sans cette fixture, pytest-testinfra en fournit une par défaut dont le
     backend est `local` : les tests tourneraient sur la machine de celui qui
@@ -97,23 +75,31 @@ def _image_absente(host, nom: str = IMAGE) -> bool:
     return host.run("docker image inspect %s", nom).rc != 0
 
 
+def _exiger_image(host) -> None:
+    if _image_absente(host):
+        pytest.fail(message(
+            en=f"image `{IMAGE}` does not exist. Building it is part of the "
+               f"mission: the context is in {CONTEXTE}.",
+            fr=f"l'image `{IMAGE}` n'existe pas. La construire fait partie de "
+               f"la mission : le contexte est dans {CONTEXTE}.",
+        ))
+
+
 def _lancer(host, gabarit: str, *params):
-    """Un conteneur d'essai NOMMÉ, et retiré de façon synchrone."""
     res = host.run(f"docker run --rm --name {ESSAI} " + gabarit, *params)
     host.run("docker rm -f %s", ESSAI)
     return res
 
 
-def _octets(host, nom: str) -> int:
-    res = host.run("docker image inspect %s --format {{.Size}}", nom)
-    try:
-        return int(res.stdout.strip())
-    except ValueError:
-        return 0
+def _lire(host, chemin: str) -> str:
+    fichier = host.file(chemin)
+    if not fichier.exists:
+        return ""
+    return fichier.content_string.strip()
 
 
 def _couches(host, nom: str) -> list[str]:
-    """Les couches d'une image, dans l'ordre.
+    """Les empreintes des couches d'une image, dans l'ordre.
 
     LE FORMAT PASSE PAR UN PARAMÈTRE, ET C'EST OBLIGATOIRE : il contient des
     espaces, et une commande qui le porterait en clair serait découpée par le
@@ -129,67 +115,71 @@ def _couches(host, nom: str) -> list[str]:
     return [c.strip() for c in res.stdout.splitlines() if c.strip()]
 
 
-def _volume_utile(host) -> int:
-    """Le poids réel des artefacts, pesé DANS l'image au moment de la notation.
+def _octets(texte: str) -> int | None:
+    """« 24.3MB » en octets. Les unités du moteur sont décimales."""
+    facteurs = {"B": 1, "kB": 10**3, "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12}
+    for unite in ("TB", "GB", "MB", "kB", "KB", "B"):
+        if texte.endswith(unite):
+            with contextlib.suppress(ValueError):
+                return int(float(texte[: -len(unite)]) * facteurs[unite])
+            return None
+    return None
 
-    C'est ce qui remplace un seuil écrit : la mesure suit le socle et les
-    artefacts, et elle reste juste quand l'un des deux change.
+
+def _historique(host, nom: str) -> list[tuple[int, str]]:
+    """Les couches d'une image, de la plus récente à la plus ancienne.
+
+    `docker history` ne rend pas d'octets : il affiche « 24.3MB », « 311B »,
+    « 0B ». Chaque ligne donne la taille puis l'instruction qui l'a produite,
+    séparées par une tabulation.
     """
-    res = _lancer(host, "--entrypoint du %s -sk %s", IMAGE, UTILE)
-    premier = res.stdout.split()
+    res = host.run(
+        "docker history --no-trunc --format %s %s",
+        "{{.Size}}\t{{.CreatedBy}}",
+        nom,
+    )
+    lignes = []
+    for brute in res.stdout.splitlines():
+        taille, _, instruction = brute.partition("\t")
+        octets = _octets(taille.strip())
+        if octets is not None:
+            lignes.append((octets, instruction.strip()))
+    return lignes
+
+
+def _poids_de(host, chemin: str) -> int:
+    """Ce qu'un chemin occupe DANS l'image, en octets."""
+    res = _lancer(host, "--entrypoint du %s -sk %s", IMAGE, chemin)
     try:
-        return int(premier[0]) * 1024
+        return int(res.stdout.split()[0]) * 1024
     except (IndexError, ValueError):
         return 0
 
 
-def _tailles_de_couche(host, nom: str) -> list[int]:
-    """Les tailles affichées par `docker history`, converties en octets.
-
-    `docker history` ne rend pas d'octets : il affiche « 44MB », « 311B »,
-    « 0B ». Le tableau est converti ici, et les unités du moteur sont
-    décimales, d'où les puissances de 1000.
-    """
-    res = host.run("docker history --format {{.Size}} %s", nom)
-    facteurs = {"B": 1, "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12}
-    tailles = []
-    for brute in res.stdout.split():
-        texte = brute.strip()
-        for unite in ("TB", "GB", "MB", "KB", "B"):
-            if texte.endswith(unite):
-                with contextlib.suppress(ValueError):
-                    tailles.append(int(float(texte[: -len(unite)]) * facteurs[unite]))
-                break
-    return tailles
+def _instruction_courte(instruction: str) -> str:
+    texte = instruction.replace("/bin/sh -c ", "").replace("# buildkit", "").strip()
+    return texte[:70]
 
 
-def test_l_image_fonctionne_et_porte_ses_artefacts(host) -> None:
-    """L'image existe, lance le code courant, et porte ce que le manifeste dit.
+def test_l_image_sert_le_catalogue_du_site(host) -> None:
+    """L'image imprime son jeton, et porte le catalogue adapté au site.
 
     CE CONTRÔLE EXISTE POUR UNE RAISON PRÉCISE : le moyen le plus rapide
-    d'alléger une image est de ne plus rien y mettre. L'empreinte prouve en
-    outre que la fabrication a bien eu lieu dans CETTE image, et non qu'un
-    répertoire a été recopié d'ailleurs.
+    d'alléger cette image est de ne plus adapter le catalogue, ou de ne plus le
+    copier. L'empreinte est calculée par ce contrôle, dans l'image : celle que
+    le setup a relevée après l'adaptation au site, sur le catalogue de départ.
     """
-    if _image_absente(host):
-        pytest.fail(message(
-            en=f"image `{IMAGE}` does not exist. Building it is part of the "
-               f"mission: the context is in {CONTEXTE}.",
-            fr=f"l'image `{IMAGE}` n'existe pas. La construire fait partie de "
-               f"la mission : le contexte est dans {CONTEXTE}.",
-        ))
-
-    source = host.file(CODE)
-    if not source.exists:
+    _exiger_image(host)
+    source = _lire(host, CODE)
+    jetons = [m for m in source.split() if m.startswith("jeton-")]
+    attendue = _lire(host, EMPREINTE)
+    site = _lire(host, SITE)
+    if not jetons or not attendue or not site:
         pytest.skip(message(
-            en=f"{CODE} is missing: the setup did not finish",
-            fr=f"{CODE} est absent : le setup n'a pas abouti",
-        ))
-    jetons = [m for m in source.content_string.split() if m.startswith("jeton-")]
-    if not jetons:
-        pytest.skip(message(
-            en=f"{CODE} carries no token: the setup did not finish",
-            fr=f"{CODE} ne porte aucun jeton : le setup n'a pas abouti",
+            en=f"{CODE}, {EMPREINTE} or {SITE} is missing: the setup did not "
+               "finish",
+            fr=f"{CODE}, {EMPREINTE} ou {SITE} est absent : le setup n'a pas "
+               "abouti",
         ))
 
     lance = _lancer(host, "%s", IMAGE)
@@ -201,205 +191,133 @@ def test_l_image_fonctionne_et_porte_ses_artefacts(host) -> None:
            f"  imprimé : {lance.stdout.strip()[:160] or '(rien)'}\n"
            "L'image ne porte donc pas le code courant.",
     )
-    assert "empreinte de fabrication :" in lance.stdout and len(
-        lance.stdout.split("empreinte de fabrication :")[-1].strip()
-    ) >= 16, message(
-        en=f"`{IMAGE}` does not print a fabrication fingerprint.\n"
-           f"  printed: {lance.stdout.strip()[:160] or '(nothing)'}\n"
-           "So the fabrication did not run in this image: lightening an image "
-           "by no longer producing anything is the fastest way, and it is not "
-           "a solution.",
-        fr=f"`{IMAGE}` n'imprime aucune empreinte de fabrication.\n"
-           f"  imprimé : {lance.stdout.strip()[:160] or '(rien)'}\n"
-           "La fabrication n'a donc pas eu lieu dans cette image : alléger une "
-           "image en ne produisant plus rien est le plus rapide, et ce n'est "
-           "pas une solution.",
-    )
 
-    manifeste = host.file(ATTENDUS)
-    attendus = [
-        a.strip() for a in manifeste.content_string.splitlines() if a.strip()
-    ] if manifeste.exists else []
-    assert attendus, message(
-        en=f"{ATTENDUS} is empty or missing: the setup did not finish",
-        fr=f"{ATTENDUS} est vide ou absent : le setup n'a pas abouti",
-    )
-    presents = _lancer(host, "--entrypoint ls %s %s", IMAGE, UTILE).stdout.split()
-    manquants = [a for a in attendus if a not in presents]
-    assert not manquants, message(
-        en=f"`{IMAGE}` does not carry the expected artefacts: "
-           f"{', '.join(manquants)}.\n"
-           "They are what the application uses, and they stay. What has to go "
-           "is the cache that only served to produce them.",
-        fr=f"`{IMAGE}` ne porte pas les artefacts attendus : "
-           f"{', '.join(manquants)}.\n"
-           "Ce sont eux que l'application utilise, et ils restent. Ce qui doit "
-           "partir, c'est le cache qui n'a servi qu'à les produire.",
+    calcul = _lancer(host, "--entrypoint sha256sum %s %s", IMAGE, CATALOGUE)
+    reelle = calcul.stdout.split()[0] if calcul.stdout.split() else ""
+    assert reelle == attendue, message(
+        en=f"`{IMAGE}` does not carry the catalogue adapted to the site "
+           f"`{site}`.\n"
+           f"  expected fingerprint: {attendue}\n"
+           f"  found: {reelle or '(no ' + CATALOGUE + ')'}\n"
+           "The catalogue is what the application serves: it stays, and every "
+           "`@@SITE@@` marker must carry the site name, as the starting "
+           "Dockerfile does.",
+        fr=f"`{IMAGE}` ne porte pas le catalogue adapté au site `{site}`.\n"
+           f"  empreinte attendue : {attendue}\n"
+           f"  trouvée : {reelle or '(pas de ' + CATALOGUE + ')'}\n"
+           "Le catalogue est ce que l'application sert : il reste, et chaque "
+           "marque `@@SITE@@` doit porter le nom du site, comme le fait le "
+           "Dockerfile de départ.",
     )
 
 
-def test_aucune_couche_ne_porte_le_cache(host) -> None:
-    """Le cœur du lab, et la mesure qui le rend visible.
+def test_l_image_ne_porte_que_ce_que_l_application_lit(host) -> None:
+    """Aucune copie du catalogue ne part avec l'image.
 
-    LE CONTENEUR NE MONTRE RIEN. Le cache n'est pas visible dans l'image
-    assemblée, puisqu'une couche ultérieure le supprime. Il est pourtant là,
-    dans une couche, et il est téléchargé avec elle.
+    `COPY .` prend tout le contexte, et le contexte porte
+    `catalogue.txt.orig`, laissé par une édition. Dans le conteneur, il se voit,
+    mais personne ne le cherche : l'application ne le lit jamais.
 
-    LA PESÉE COUCHE PAR COUCHE est donc la seule façon de le voir, et c'est la
-    compétence du lab : mesuré le 2026-10-30, 44 Mo de couche pour un
-    nettoyage joué une instruction trop tard, 6,3 Mo quand il est joué dans la
-    même.
+    UN FICHIER LÉGER EST TOLÉRÉ. Le Dockerfile ou un `.dockerignore` copiés par
+    `COPY .` ne pèsent rien ; ce contrôle vise ce qui pèse.
     """
-    if _image_absente(host):
-        pytest.fail(message(
-            en=f"image `{IMAGE}` does not exist. Building it is part of the "
-               "mission.",
-            fr=f"l'image `{IMAGE}` n'existe pas. La construire fait partie de "
-               "la mission.",
-        ))
-
-    # Le cache ne doit pas être visible non plus : s'il l'est, le nettoyage
-    # n'a pas eu lieu du tout, et le message doit le dire avant de parler de
-    # couches.
-    visible = _lancer(host, "--entrypoint test %s -d %s", IMAGE, CACHE)
-    assert visible.rc != 0, message(
-        en=f"`{IMAGE}` still carries {CACHE}, visibly.\n"
-           "It only served to produce the artefacts, and it has no reason to "
-           "be shipped with the image.",
-        fr=f"`{IMAGE}` porte encore {CACHE}, visiblement.\n"
-           "Il n'a servi qu'à produire les artefacts, et il n'a aucune raison "
-           "de partir avec l'image.",
-    )
-
-    utile = _volume_utile(host)
-    assert utile > 0, message(
-        en=f"the artefacts in {UTILE} could not be weighed inside the image.\n"
-           "They are what the expected size is derived from.",
-        fr=f"les artefacts de {UTILE} n'ont pas pu être pesés dans l'image.\n"
-           "C'est d'eux que la taille attendue est déduite.",
-    )
-    plafond = int(utile * MARGE)
-    tailles = _tailles_de_couche(host, IMAGE)
-    assert tailles, message(
-        en=f"the layers of `{IMAGE}` could not be weighed",
-        fr=f"les couches de `{IMAGE}` n'ont pas pu être pesées",
-    )
-    trop_grosses = [t for t in tailles if t > plafond]
-
-    # UNE IMAGE APLATIE FAIT ÉCHOUER CE CONTRÔLE AUSSI, puisque son unique
-    # couche porte tout. Mesuré le 2026-11-03 : 25,5 Mo en une seule couche,
-    # au-dessus du plafond. Le verdict est juste, mais le message ne doit pas
-    # accuser le cache, qui n'y est pas : la cause est ailleurs, et un autre
-    # contrôle la nomme.
-    couches_socle = _couches(host, SOCLE)
-    couches_image = _couches(host, IMAGE)
-    aplatie = bool(couches_socle) and couches_image[: len(couches_socle)] != couches_socle
-    if trop_grosses and aplatie:
-        pytest.fail(message(
-            en=f"`{IMAGE}` has {len(couches_image)} layer(s) and shares none "
-               f"with its base: everything sits in one of them, which weighs "
-               f"{max(tailles) // 10**6} MB.\n"
-               "The cache is not what is being seen here: the image was "
-               "flattened. The size is won in the instructions, and the next "
-               "check says what flattening costs.",
-            fr=f"`{IMAGE}` a {len(couches_image)} couche(s) et n'en partage "
-               f"aucune avec son socle : tout est dans l'une d'elles, qui pèse "
-               f"{max(tailles) // 10**6} Mo.\n"
-               "Ce n'est pas le cache qu'on voit ici : l'image a été aplatie. "
-               "La taille se gagne dans les instructions, et le contrôle "
-               "suivant dit ce que l'aplatissement coûte.",
-        ))
-
-    assert not trop_grosses, message(
-        en=f"one layer of `{IMAGE}` weighs {max(tailles) // 10**6} MB, for "
-           f"{utile // 10**6} MB of useful artefacts.\n"
-           "So that layer carries the cache: a layer keeps what a LATER layer "
-           "deletes. Deleting it afterwards hides it from the container and "
-           "changes nothing to the image, which ships that layer in full.\n"
-           "The deletion has to happen in the very instruction that created "
-           "the cache.",
-        fr=f"une couche de `{IMAGE}` pèse {max(tailles) // 10**6} Mo, pour "
-           f"{utile // 10**6} Mo d'artefacts utiles.\n"
-           "Cette couche porte donc le cache : une couche garde ce qu'une "
-           "couche ULTÉRIEURE supprime. Le supprimer après le cache du "
-           "conteneur et ne change rien à l'image, qui emporte cette couche en "
-           "entier.\n"
-           "La suppression doit avoir lieu dans l'instruction même qui a créé "
-           "le cache.",
-    )
-
-
-def test_la_taille_totale_reste_proche_du_necessaire(host) -> None:
-    """La pesée d'ensemble, qui attrape ce qu'une couche seule laisserait passer.
-
-    DEUX MESURES PLUTÔT QU'UNE, et elles ne disent pas la même chose. Une
-    couche peut rester sous le plafond pendant que plusieurs, ensemble, pèsent
-    le double du nécessaire : un cache écrit en deux fois, ou un second
-    téléchargement, se répartit sans jamais faire une grosse couche.
-
-    LE SEUIL EST CALCULÉ : le socle est pesé, les artefacts aussi, et la marge
-    est la même que pour les couches.
-    """
-    if _image_absente(host):
-        pytest.fail(message(
-            en=f"image `{IMAGE}` does not exist. Building it is part of the "
-               "mission.",
-            fr=f"l'image `{IMAGE}` n'existe pas. La construire fait partie de "
-               "la mission.",
-        ))
-    socle = _octets(host, SOCLE)
-    if not socle:
+    _exiger_image(host)
+    attendus = set(_lire(host, ATTENDUS).split())
+    if not attendus:
         pytest.skip(message(
-            en=f"the base `{SOCLE}` could not be weighed: the setup did not "
-               "finish",
-            fr=f"le socle `{SOCLE}` n'a pas pu être pesé : le setup n'a pas "
-               "abouti",
+            en=f"{ATTENDUS} is empty or missing: the setup did not finish",
+            fr=f"{ATTENDUS} est vide ou absent : le setup n'a pas abouti",
         ))
-    utile = _volume_utile(host)
-    totale = _octets(host, IMAGE)
-    plafond = socle + int(utile * MARGE)
-    assert 0 < totale <= plafond, message(
-        en=f"`{IMAGE}` weighs {totale // 10**6} MB, where the base "
-           f"({socle // 10**6} MB) and the artefacts ({utile // 10**6} MB) "
-           f"account for a ceiling of {plafond // 10**6} MB.\n"
-           "That difference takes disk space wherever the image lands. It "
-           "lives in a layer, and deleting it later does not take it out of "
-           "that layer. What is measured here is `DISK USAGE`; what a pull "
-           "downloads is `CONTENT SIZE`, which is another column.",
-        fr=f"`{IMAGE}` pèse {totale // 10**6} Mo, là où le socle "
-           f"({socle // 10**6} Mo) et les artefacts ({utile // 10**6} Mo) "
-           f"donnent un plafond de {plafond // 10**6} Mo.\n"
-           "Cette différence occupe de la place sur le disque partout où "
-           "l'image arrive. Elle vit dans une couche, et la supprimer plus "
-           "tard ne la sort pas de cette couche. Ce qui est mesuré ici est le "
-           "`DISK USAGE` ; ce qu'un pull télécharge est le `CONTENT SIZE`, "
-           "qui est une autre colonne.",
+    liste = _lancer(
+        host, "--entrypoint find %s %s -type f -size +%sc", IMAGE, UTILE, str(LOURD),
+    )
+    lourds = sorted(
+        ligne.strip() for ligne in liste.stdout.splitlines()
+        if ligne.strip() and ligne.strip().removeprefix(UTILE + "/") not in attendus
+    )
+    assert not lourds, message(
+        en=f"`{IMAGE}` carries files the application never reads:\n"
+           + "".join(f"  {f}\n" for f in lourds)
+           + f"Only {', '.join(sorted(attendus))} are read. `COPY .` takes the "
+           "whole context, as it is on the day of the build.",
+        fr=f"`{IMAGE}` porte des fichiers que l'application ne lit jamais :\n"
+           + "".join(f"  {f}\n" for f in lourds)
+           + f"Seuls {', '.join(sorted(attendus))} sont lus. `COPY .` prend "
+           "tout le contexte, tel qu'il est le jour de la construction.",
+    )
+
+
+def test_aucun_fichier_n_est_porte_deux_fois(host) -> None:
+    """Les couches ajoutées au socle pèsent ce que `/opt/app` contient.
+
+    LE CONTENEUR NE MONTRE RIEN. Le catalogue n'y est visible qu'une fois, au
+    bon site. Mais une couche qui MODIFIE un fichier l'enregistre en entier :
+    le `RUN sed -i` du départ ajoute une seconde copie du catalogue pour une
+    ligne changée, et cette copie part avec l'image.
+
+    LA RÉFÉRENCE EST CE QUE L'IMAGE CONTIENT, pas ce qu'elle devrait contenir.
+    Une copie de sauvegarde visible dans `/opt/app` compte donc dans la
+    référence : c'est le contrôle précédent qui la refuse, et celui-ci ne voit
+    que ce qui est porté sans être visible.
+    """
+    _exiger_image(host)
+    utile = _poids_de(host, UTILE)
+    assert utile > 0, message(
+        en=f"{UTILE} could not be weighed inside `{IMAGE}`.\n"
+           "It is what the expected size is derived from.",
+        fr=f"{UTILE} n'a pas pu être pesé dans `{IMAGE}`.\n"
+           "C'est de lui que la taille attendue est déduite.",
+    )
+    image = _historique(host, IMAGE)
+    socle = _historique(host, SOCLE)
+    if not image or not socle:
+        pytest.skip(message(
+            en=f"the layers of `{IMAGE}` or `{SOCLE}` could not be weighed",
+            fr=f"les couches de `{IMAGE}` ou de `{SOCLE}` n'ont pas pu être "
+               "pesées",
+        ))
+    ajoutees = image[: max(len(image) - len(socle), 0)]
+    ajoute = sum(t for t, _ in ajoutees)
+    plafond = int(utile * MARGE)
+    grosses = [(t, i) for t, i in ajoutees if t > utile // 4]
+    detail = "".join(
+        f"  {t / 10**6:.1f} MB  {_instruction_courte(i)}\n" for t, i in grosses
+    )
+    detail_fr = "".join(
+        f"  {t / 10**6:.1f} Mo  {_instruction_courte(i)}\n" for t, i in grosses
+    )
+    assert ajoute <= plafond, message(
+        en=f"the layers added to `{SOCLE}` weigh {ajoute / 10**6:.1f} MB, "
+           f"for {utile / 10**6:.1f} MB in {UTILE}.\n"
+           f"The heavy layers:\n{detail}"
+           "A layer that changes a file records the whole file again, even for "
+           "one line. The container sees only the last version; the image "
+           "ships both.",
+        fr=f"les couches ajoutées à `{SOCLE}` pèsent {ajoute / 10**6:.1f} Mo, "
+           f"pour {utile / 10**6:.1f} Mo dans {UTILE}.\n"
+           f"Les couches lourdes :\n{detail_fr}"
+           "Une couche qui modifie un fichier l'enregistre en entier, même pour "
+           "une ligne. Le conteneur ne voit que la dernière version ; l'image "
+           "emporte les deux.",
     )
 
 
 def test_l_image_derive_toujours_du_socle(host) -> None:
     """La fausse bonne idée, et la raison pour laquelle elle est refusée.
 
-    APLATIR L'IMAGE DONNE LA BONNE TAILLE. Mesuré le 2026-10-30 :
-    `docker export | docker import` rend 14,6 Mo en UNE couche, exactement le
-    poids de la bonne écriture. Les deux contrôles de pesée seraient verts.
+    APLATIR L'IMAGE (`docker export | docker import`) range tout dans une seule
+    couche, qui ne porte plus qu'une copie du catalogue. Le contrôle précédent
+    serait vert.
 
     ET ELLE NE PARTAGE PLUS RIEN avec son socle. Les couches communes sont ce
     qui fait qu'un dépôt ne stocke le socle qu'une fois, et qu'un poste qui l'a
     déjà ne télécharge que la différence. Une image aplatie est stockée et
-    transférée en entier, pour chaque variante : le gain affiché est rendu au
-    centuple.
+    transférée en entier, pour chaque variante.
 
     LE CONTRÔLE COMPARE DONC LES COUCHES : celles du socle doivent être le
     PRÉFIXE de celles de l'image.
     """
-    if _image_absente(host):
-        pytest.fail(message(
-            en=f"image `{IMAGE}` does not exist. Building it is part of the "
-               "mission.",
-            fr=f"l'image `{IMAGE}` n'existe pas. La construire fait partie de "
-               "la mission.",
-        ))
+    _exiger_image(host)
     couches_socle = _couches(host, SOCLE)
     if not couches_socle:
         pytest.skip(message(
@@ -413,7 +331,7 @@ def test_l_image_derive_toujours_du_socle(host) -> None:
         en=f"`{IMAGE}` no longer shares any layer with its base `{SOCLE}`.\n"
            f"  base: {len(couches_socle)} layers, image: "
            f"{len(couches_image)} layers\n"
-           "Flattening an image does give the right size, and it takes away "
+           "Flattening an image does remove the second copy, and it takes away "
            "what makes a registry store the base only once, and a host that "
            "already has it download only the difference. A flattened image is "
            "stored and transferred in full, for every variant.\n"
@@ -422,8 +340,8 @@ def test_l_image_derive_toujours_du_socle(host) -> None:
            f"`{SOCLE}`.\n"
            f"  socle : {len(couches_socle)} couches, image : "
            f"{len(couches_image)} couches\n"
-           "Aplatir une image donne bien la bonne taille, et retire ce qui "
-           "fait qu'un dépôt ne stocke le socle qu'une fois, et qu'un poste "
+           "Aplatir une image retire bien la seconde copie, et retire aussi ce "
+           "qui fait qu'un dépôt ne stocke le socle qu'une fois, et qu'un poste "
            "qui l'a déjà ne télécharge que la différence. Une image aplatie "
            "est stockée et transférée en entier, pour chaque variante.\n"
            "La taille se gagne dans les instructions, pas après coup.",

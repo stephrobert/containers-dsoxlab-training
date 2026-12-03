@@ -211,8 +211,9 @@
           ESSAYEZ DE LES RETIRER, et constatez que vous ne pouvez pas. Ils ne
           viennent pas d une instruction de ce Dockerfile, ils viennent du
           SOCLE. Un `rm -rf` dans une instruction suivante les cacherait au
-          conteneur sans retirer un octet a l image, et vous avez deja vu
-          pourquoi dans le lab sur les couches.
+          conteneur sans retirer un octet a l image. La lecon sur les images
+          de conteneurs explique pourquoi (la marque de suppression) :
+          https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/
 
           Il n y a donc qu une voie : que l image finale ne parte PAS de
           l atelier. Un socle d execution est deja sur la machine, sous le nom

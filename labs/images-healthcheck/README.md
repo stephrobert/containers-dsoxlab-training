@@ -56,8 +56,11 @@ running unhealthy
 137
 ```
 
-Zero means healthy, everything else means unhealthy. The exact code stays in
-the log: 137 is the one of a killed probe, which is not the same failure as a 1.
+Zero means healthy, everything else means unhealthy. What the lesson does not
+show: the status does not keep the code, but the probe log does. Here, 137 only
+comes from the command's `exit 137`. A probe that Docker stops because it
+exceeds `--health-timeout` carries another code, -1, with the output
+`Health check exceeded timeout`.
 
 ## 👤 Exercise 2: the account that plays the probe
 

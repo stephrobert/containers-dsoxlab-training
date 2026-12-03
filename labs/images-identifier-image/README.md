@@ -106,8 +106,9 @@ deux
 ```
 
 Upper case and the empty tag are refused. Without a tag, Docker looks for
-`latest`, not for the only tag there is. The last try succeeds: when a digest
-is given, the tag before it is not checked. Do not trust the readable part of
+`latest`, not for the only tag there is. The last try succeeds: with the containerd
+image store, `.Id` is the digest of the image index, so `name:tag@<Id>` is a
+digest reference. When a digest is given, the tag before it is not checked. Do not trust the readable part of
 such a reference.
 
 ## 🔁 Exercise 4: rebuilding changes the identity

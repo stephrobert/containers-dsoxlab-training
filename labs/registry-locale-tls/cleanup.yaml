@@ -4,18 +4,12 @@
 - name: Défaire le lab registry-locale-tls
   hosts: lab_target
   become: true
+  vars:
+    registre_image: >-
+      registry:3.1.2@sha256:d4032d4cc323c1731c707931ecada07a53076eac38e3b61ae57533f170f2c6c3
+    alpine_image: >-
+      alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
   tasks:
-    - name: Rendre le socle public, et seulement si ce lab l'a tire
-      # Voir la tache jumelle du setup.
-      ansible.builtin.shell: |
-        set -eu
-        if ! command -v docker >/dev/null 2>&1; then exit 0; fi
-        if test -e '/var/tmp/dsoxlab-registry-locale-tls.socle-a-rendre'; then
-          docker image rm -f 'alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' >/dev/null 2>&1 || true
-          rm -f '/var/tmp/dsoxlab-registry-locale-tls.socle-a-rendre'
-        fi
-      changed_when: false
-
     - name: Retirer les objets Docker de ce lab
       ansible.builtin.shell:
         cmd: |
@@ -28,6 +22,29 @@
           done
           images=$(docker image ls -aq --filter label=dsoxlab.lab=registry-locale-tls)
           if test -n "$images"; then docker image rm -f $images; fi
+      changed_when: false
+
+    # LES IMAGES PUBLIQUES APRÈS LES CONTENEURS ET LES IMAGES QUI EN DÉRIVENT :
+    # sinon `image rm -f` ne retire que le tag. Voir les tâches jumelles du
+    # setup.
+    - name: Rendre le socle public, et seulement si ce lab l'a tire
+      ansible.builtin.shell: |
+        set -eu
+        if ! command -v docker >/dev/null 2>&1; then exit 0; fi
+        if test -e '/var/tmp/dsoxlab-registry-locale-tls.socle-a-rendre'; then
+          docker image rm -f '{{ alpine_image }}' >/dev/null 2>&1 || true
+          rm -f '/var/tmp/dsoxlab-registry-locale-tls.socle-a-rendre'
+        fi
+      changed_when: false
+
+    - name: Rendre l'image du registre, et seulement si ce lab l'a tiree
+      ansible.builtin.shell: |
+        set -eu
+        if ! command -v docker >/dev/null 2>&1; then exit 0; fi
+        if test -e '/var/tmp/dsoxlab-registry-locale-tls.registre-a-rendre'; then
+          docker image rm -f '{{ registre_image }}' >/dev/null 2>&1 || true
+          rm -f '/var/tmp/dsoxlab-registry-locale-tls.registre-a-rendre'
+        fi
       changed_when: false
 
     - name: Retirer la résolution de nom propre au lab
@@ -43,5 +60,7 @@
       loop:
         - /opt/lab-registry-tls
         - /root/.lab-registry-tls.json
+        - /root/.lab-registry-tls-pki
         - /etc/docker/certs.d/registry-tls.lab.test:15443
+        - /etc/docker/certs.d/registry-tls.lab.test:15443.saved
         - /opt/MISSION.md

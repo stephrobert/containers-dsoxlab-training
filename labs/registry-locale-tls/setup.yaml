@@ -1,9 +1,21 @@
 ---
 # Joué par `dsoxlab run` avant d'ouvrir la session : il pose la situation que
 # le scénario décrit.
+#
+# LA SITUATION. Le registre sert déjà un produit, en HTTP. Le certificat
+# fourni n'est pas signé par la racine, mais par une autorité INTERMÉDIAIRE,
+# comme dans une PKI d'entreprise. Le registre doit donc présenter le
+# certificat ET l'intermédiaire, et Docker faire confiance à la racine. Un
+# registre qui ne présente que son certificat passe chez un client qui connaît
+# l'intermédiaire, et échoue chez tous les autres.
 - name: Préparer le lab registry-locale-tls
   hosts: lab_target
   become: true
+  vars:
+    registre_image: >-
+      registry:3.1.2@sha256:d4032d4cc323c1731c707931ecada07a53076eac38e3b61ae57533f170f2c6c3
+    alpine_image: >-
+      alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
   tasks:
     - name: Noter si le socle public etait deja present
       # UN LAB NE REND QUE CE QU'IL A POSE, et il rend tout ce qu'il a pose. Ce
@@ -13,10 +25,22 @@
       # qu'elle etait deja la.
       ansible.builtin.shell: |
         set -eu
-        if docker image inspect 'alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' >/dev/null 2>&1; then
+        if docker image inspect '{{ alpine_image }}' >/dev/null 2>&1; then
           rm -f '/var/tmp/dsoxlab-registry-locale-tls.socle-a-rendre'
         else
           : > '/var/tmp/dsoxlab-registry-locale-tls.socle-a-rendre'
+        fi
+      changed_when: false
+
+    - name: Noter si l'image du registre etait deja presente
+      # Meme regle pour registry:3.1.2 : le cleanup ne la retire que si ce lab
+      # l'a tiree.
+      ansible.builtin.shell: |
+        set -eu
+        if docker image inspect '{{ registre_image }}' >/dev/null 2>&1; then
+          rm -f '/var/tmp/dsoxlab-registry-locale-tls.registre-a-rendre'
+        else
+          : > '/var/tmp/dsoxlab-registry-locale-tls.registre-a-rendre'
         fi
       changed_when: false
 
@@ -60,31 +84,53 @@
       loop:
         - /opt/lab-registry-tls
         - /etc/docker/certs.d/registry-tls.lab.test:15443
+        - /root/.lab-registry-tls-pki
 
     - name: Créer les répertoires du lab
       ansible.builtin.file:
-        path: "/opt/lab-registry-tls/{{ item }}"
+        path: "{{ item }}"
         state: directory
         mode: "0755"
-      loop: [certs, data, appli]
+      loop:
+        - /opt/lab-registry-tls/certs
+        - /opt/lab-registry-tls/data
+        - /opt/lab-registry-tls/appli
 
-    - name: Générer une autorité et un certificat avec SAN
+    - name: Créer le répertoire privé des clés d'autorité
+      ansible.builtin.file:
+        path: /root/.lab-registry-tls-pki
+        state: directory
+        mode: "0700"
+
+    # TROIS NIVEAUX, COMME UNE PKI D'ENTREPRISE. Les clés des deux autorités
+    # restent dans /root et sont retirées à la fin de cette tâche : l'apprenant
+    # n'a pas à signer, seulement à servir et à faire confiance.
+    - name: Générer la racine, l'intermédiaire et le certificat du registre
       ansible.builtin.shell:
-        chdir: /opt/lab-registry-tls/certs
+        chdir: /root/.lab-registry-tls-pki
         cmd: |
           set -eu
           umask 077
-          openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
-            -keyout ca.key -out ca.crt -subj '/CN=dsoxlab registry TLS CA' \
+          openssl req -x509 -newkey rsa:2048 -nodes -days 3 \
+            -keyout racine.key -out racine.crt -subj '/CN=dsoxlab racine achats' \
             -addext 'basicConstraints=critical,CA:TRUE' \
             -addext 'keyUsage=critical,keyCertSign,cRLSign'
+          openssl req -newkey rsa:2048 -nodes -keyout intermediaire.key \
+            -out intermediaire.csr -subj '/CN=dsoxlab intermediaire achats'
+          printf '%s\n' 'basicConstraints=critical,CA:TRUE,pathlen:0' \
+            'keyUsage=critical,keyCertSign,cRLSign' > intermediaire.cnf
+          openssl x509 -req -in intermediaire.csr -CA racine.crt -CAkey racine.key \
+            -CAcreateserial -out intermediaire.crt -days 3 -extfile intermediaire.cnf
           openssl req -newkey rsa:2048 -nodes -keyout server.key \
             -out server.csr -subj '/CN=registry-tls.lab.test'
           printf '%s\n' 'subjectAltName=DNS:registry-tls.lab.test' \
-            'extendedKeyUsage=serverAuth' 'basicConstraints=critical,CA:FALSE' > extensions.cnf
-          openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key \
-            -CAcreateserial -out server.crt -days 2 -extfile extensions.cnf
-          chmod 644 ca.crt server.crt
+            'extendedKeyUsage=serverAuth' 'basicConstraints=critical,CA:FALSE' > server.cnf
+          openssl x509 -req -in server.csr -CA intermediaire.crt -CAkey intermediaire.key \
+            -CAcreateserial -out server.crt -days 2 -extfile server.cnf
+          install -m 0644 racine.crt intermediaire.crt server.crt /opt/lab-registry-tls/certs/
+          install -m 0600 server.key /opt/lab-registry-tls/certs/
+          cat racine.crt intermediaire.crt > ensemble.pem
+          rm -f racine.key intermediaire.key ./*.csr ./*.cnf ./*.srl
       changed_when: true
 
     - name: Déposer la configuration HTTP initiale
@@ -103,8 +149,8 @@
       ansible.builtin.command:
         cmd: docker pull {{ item }}
       loop:
-        - registry:3.1.2@sha256:d4032d4cc323c1731c707931ecada07a53076eac38e3b61ae57533f170f2c6c3
-        - alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+        - "{{ registre_image }}"
+        - "{{ alpine_image }}"
       register: pulls
       changed_when: "'Downloaded newer image' in pulls.stdout"
 
@@ -115,7 +161,7 @@
           -v /opt/lab-registry-tls/config.yml:/etc/distribution/config.yml:ro
           -v /opt/lab-registry-tls/certs:/certs:ro
           -v /opt/lab-registry-tls/data:/var/lib/registry
-          registry:3.1.2@sha256:d4032d4cc323c1731c707931ecada07a53076eac38e3b61ae57533f170f2c6c3
+          {{ registre_image }}
       changed_when: true
 
     - name: Attendre le registre HTTP
@@ -141,7 +187,7 @@
         dest: /opt/lab-registry-tls/appli/Dockerfile
         mode: "0644"
         content: |
-          FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+          FROM {{ alpine_image }}
           LABEL dsoxlab.lab="registry-locale-tls"
           COPY release.txt /release.txt
           CMD ["cat", "/release.txt"]
@@ -159,6 +205,18 @@
         cmd: docker image inspect 127.0.0.1:15443/catalogue/appli:1.0 --format '{% raw %}{{.Id}}{% endraw %}'
       register: image
       changed_when: false
+
+    # LE PRODUIT NE RESTE QUE DANS LE STOCKAGE DU REGISTRE. Sans ce retrait,
+    # un registre recréé sur un stockage vide pourrait être rempli de nouveau
+    # depuis la copie locale, et le contrôle du pull ne prouverait plus que
+    # le stockage existant a été conservé.
+    - name: Retirer la copie locale du produit et son contexte
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          docker image rm 127.0.0.1:15443/catalogue/appli:1.0 >/dev/null
+          rm -rf /opt/lab-registry-tls/appli
+      changed_when: true
 
     - name: Garder le relevé privé du banc
       ansible.builtin.copy:

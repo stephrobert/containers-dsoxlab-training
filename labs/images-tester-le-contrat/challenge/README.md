@@ -22,7 +22,7 @@ this: the defects are in the image, not in the program.
 | It does its work | `POST /ticket` answers 201 and hands out the next number, `GET /tickets` returns how many were handed out |
 | It is configured | without `GUICHET_SITE` it stops at once, with a non-zero code and a message that names the variable; with it, `/ouvert` mentions the site |
 | It asks for no privilege | the process is not root, and the service still runs when the container is started with a read-only filesystem, its data directory `/var/lib/guichet` being the only writable place |
-| It stops when asked | `docker stop` ends it in well under the ten-second grace period, with exit code 0 or 143, and the counter is still there when the same data directory is mounted again |
+| It stops when asked | `docker stop` ends it in less than three seconds, with exit code 0 or 143, and the counter is still there when the same data directory is mounted again |
 
 ## Brief
 
@@ -47,26 +47,32 @@ The service answers `GET /ouvert` with a 200 on port `8099`, **through a
 published port**. An image that runs but is not reachable that way, or that
 stops at startup, is refused. Do not wait a fixed time: bound the wait.
 
-### 3. It refuses a badly checked configuration
+### 3. It refuses an image that does its work badly
+
+`POST /ticket` answers **201** and hands out the next number: `1` for the first
+ticket of a fresh data directory, then `2`. `GET /tickets` returns how many
+tickets were handed out.
+
+### 4. It refuses a badly checked configuration
 
 Without `GUICHET_SITE`, the service must stop quickly, with a **non-zero** code
 and a message that names the variable. An image that stops with code 0, or that
 starts anyway, is refused.
 
-### 4. It refuses an image that asks for too much
+### 5. It refuses an image that asks for too much
 
 The process must not run as root, and the service must still run when the
 container is started read-only, with `/var/lib/guichet` as its only writable
 place.
 
-### 5. It refuses an image that stops badly
+### 6. It refuses an image that stops badly
 
-`docker stop` must end the container in well under ten seconds, with code 0 or
+`docker stop` must end the container in less than three seconds, with code 0 or
 143, and the counter must survive: after mounting the same data directory in a
 new container, `GET /tickets` returns the number of tickets handed out before
 the stop.
 
-### 6. It refuses what it cannot judge
+### 7. It refuses what it cannot judge
 
 With no argument, or with the name of an image that does not exist, it exits
 non-zero.

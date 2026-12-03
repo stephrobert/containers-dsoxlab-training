@@ -63,8 +63,9 @@ contenu est noté, pas la mise en page.
 
 ### Ce qui n'est pas regardé
 
-**Aucune commande n'est notée.** `docker image inspect`, `skopeo inspect` ou
-une lecture du magasin d'images mènent au même état. Un chemin différent du
+**Aucune commande n'est notée.** Le digest attendu est celui que le démon
+Docker de cette machine rapporte. Un outil qui reconstruit le manifeste,
+comme `skopeo`, peut en calculer un autre. Un chemin différent du
 nôtre qui atteint le même résultat vaut tout autant.
 
 Un `LABEL org.opencontainers.image.version` ne prouve rien non plus : les deux

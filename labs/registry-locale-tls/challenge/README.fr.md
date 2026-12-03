@@ -1,38 +1,42 @@
-# Le registre répond, mais Docker ne lui fait pas confiance
+# Un registre signé par une autorité intermédiaire
 
-Sur `docker.lab`, `dsoxlab-tls-registry` sert déjà une image dans son stockage,
-mais seulement en HTTP. Le nom `registry-tls.lab.test` désigne **l'adresse
-réseau de la VM**, port `15443`, pas la boucle locale. Docker refuse donc le
-registre tant que TLS et sa confiance ne sont pas configurés.
+Sur `docker.lab`, `dsoxlab-tls-registry` sert déjà un produit dans son
+stockage, mais seulement en HTTP. Le nom `registry-tls.lab.test` désigne
+**l'adresse réseau de la VM**, port `15443`, pas la boucle locale. Docker refuse
+donc le registre tant que TLS et sa confiance ne sont pas configurés.
+
+Le service achats a fait signer le certificat du registre par sa PKI : une
+**racine**, qui signe une autorité **intermédiaire**, qui signe le certificat
+du registre. Les postes de l'entreprise ne connaissent que la racine.
 
 L'atelier `/opt/lab-registry-tls` contient :
 
 - `config.yml`, monté dans `/etc/distribution/config.yml` du conteneur ;
-- `certs/server.crt` et `certs/server.key`, montés dans `/certs` ;
-- `certs/ca.crt`, l'autorité privée qui a signé le certificat ;
+- `certs/`, monté dans `/certs` du conteneur :
+  - `server.crt` et `server.key`, le certificat du registre et sa clé ;
+  - `intermediaire.crt`, l'autorité qui a signé `server.crt` ;
+  - `racine.crt`, l'autorité qui a signé `intermediaire.crt` ;
 - `data/`, le stockage existant, à conserver.
 
 ## Mission
 
-- Configurez TLS avec le certificat fourni et redémarrez le registre.
-- Installez la CA dans le répertoire de confiance Docker propre à
-  `registry-tls.lab.test:15443`.
+- Servez le registre en TLS et redémarrez-le.
+- Un client qui ne connaît que la racine doit pouvoir le vérifier.
+- Faites confiance à la **racine** dans le répertoire de confiance Docker
+  propre à `registry-tls.lab.test:15443`.
 - Faites réussir `docker pull registry-tls.lab.test:15443/catalogue/appli:1.0`.
-- Exécutez cette image sans réseau ; elle affiche la release préparée.
-- L'API `/v2/` ne doit plus répondre avec succès en HTTP.
-- Le certificat doit être vérifié ; ni exception `insecure-registries`, ni
-  `curl -k`, ni changement de résolution vers la boucle locale ne convient.
+  Le produit n'existe plus que dans le stockage du registre.
+- Le certificat doit être vérifié : ni exception `insecure-registries`, ni
+  `curl -k`, ni nom résolu vers la boucle locale.
 
-Pour observer la chaîne présentée :
+Pour vérifier le registre comme le ferait un poste de l'entreprise :
 
 ```bash
-curl --noproxy '*' --cacert /opt/lab-registry-tls/certs/ca.crt \
+curl --noproxy '*' --cacert /opt/lab-registry-tls/certs/racine.crt \
   https://registry-tls.lab.test:15443/v2/
 ```
 
-Le nom du répertoire Docker inclut le port. Un pull se fait par le moteur
-Docker, pas par votre terminal : une CA ajoutée seulement à curl ne suffit pas.
-Le lab est limité au réseau privé des VM et ne contacte aucun registre public
-pour les contrôles. Ne modifiez pas le produit, la CA ou les fichiers du banc.
+Ne modifiez pas les certificats fournis, ne signez rien vous-même. Le lab ne
+contacte aucun registre public pour les contrôles.
 
 L'énoncé est aussi déposé dans `/opt/MISSION.md`.
