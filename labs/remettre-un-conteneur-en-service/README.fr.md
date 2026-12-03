@@ -7,7 +7,7 @@ et ne réexplique rien : ce qu'il faut savoir y a été enseigné, celle-ci le
 mesure.
 
 C'est le seul `lab_type: challenge` de la section, et c'est ce qui autorise son
-`exam_passing_score`, fixé à **75**. Les cinq contrôles sont de poids égal ;
+`exam_passing_score`, fixé à **75**. Les six contrôles sont de poids égal ;
 le parcours exige séparément la réussite de la conservation critique des données.
 
 ## La panne posée, et elle n'est dite nulle part dans l'énoncé
@@ -85,7 +85,7 @@ un objet inutilisé peut appartenir à un autre propriétaire.
 
 ## L'état de départ est cassé, et c'est la règle du dépôt
 
-Les cinq contrôles sont faux au départ. Une tâche du setup **vérifie** les
+Les six contrôles sont faux au départ. Une tâche du setup **vérifie** les
 trois fautes avant de rendre la main : les deux noms ne résolvent pas depuis
 `boutique`, et le port est bien publié.
 

@@ -6,7 +6,7 @@ Diagnosis, not a command. It closes the five networking labs of the course and
 explains nothing again: what is needed was taught there, this one measures it.
 
 It is the section's only `lab_type: challenge`, and that is what allows its
-`exam_passing_score`, set to **75**. There are now five equal-weight checks;
+`exam_passing_score`, set to **75**. There are now six equal-weight checks;
 the course separately requires success on critical data preservation.
 
 ## The fault that is set, and it is stated nowhere in the brief
@@ -81,7 +81,7 @@ prune is performed, because an unused object can still belong to another owner.
 
 ## The starting state is broken, and that is the repository's rule
 
-All five checks are false at the start. A setup task **verifies** the three
+All six checks are false at the start. A setup task **verifies** the three
 faults before handing over: neither name resolves from `boutique`, and the port
 is indeed published.
 
