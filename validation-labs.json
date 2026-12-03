@@ -459,38 +459,41 @@
  "compose-isolation-reseau": {
   "apres": {
    "echecs": [],
-   "passed": 3,
+   "passed": 6,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 3
+   "total": 6
   },
   "avant": {
    "echecs": [
-    "test_direct_access_is_denied_before_and_after_recreation",
-    "test_frontend_relays_changed_data_through_api",
-    "test_network_membership_internal_boundary_and_port_publication"
+    "test_l_isolement_tient_apres_recreation",
+    "test_le_guichet_relaie_les_deux_valeurs_a_jour",
+    "test_seul_le_guichet_publie_un_port",
+    "test_stock_et_tarifs_n_ont_aucune_sortie",
+    "test_stock_et_tarifs_ne_se_joignent_pas",
+    "test_stock_et_tarifs_ont_chacun_leur_reseau_interne"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 6
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 108,
+  "duree_s": 146,
   "ecarts": [],
   "etapes": [
-   "état photographié : 8 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/3",
-   "après la solution : 3/3",
-   "après clean et run : 0/3",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/6",
+   "après la solution : 6/6",
+   "après clean et run : 0/6",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T19:25:30+01:00",
+  "horodatage": "2026-12-03T12:20:51+01:00",
   "host": "docker.lab",
   "id": "compose-isolation-reseau",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-isolation-reseau.log",
@@ -503,16 +506,19 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_direct_access_is_denied_before_and_after_recreation",
-    "test_frontend_relays_changed_data_through_api",
-    "test_network_membership_internal_boundary_and_port_publication"
+    "test_l_isolement_tient_apres_recreation",
+    "test_le_guichet_relaie_les_deux_valeurs_a_jour",
+    "test_seul_le_guichet_publie_un_port",
+    "test_stock_et_tarifs_n_ont_aucune_sortie",
+    "test_stock_et_tarifs_ne_se_joignent_pas",
+    "test_stock_et_tarifs_ont_chacun_leur_reseau_interne"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 6
   },
   "store": "containerd",
   "verdict": "VALIDE"
@@ -520,37 +526,39 @@
  "compose-persistance": {
   "apres": {
    "echecs": [],
-   "passed": 3,
+   "passed": 5,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 3
+   "total": 5
   },
   "avant": {
    "echecs": [
+    "test_another_uid_can_neither_read_nor_write_the_data",
     "test_fresh_data_survives_container_replacement",
-    "test_named_volume_contains_the_initial_application_data"
+    "test_named_volume_contains_the_initial_application_data",
+    "test_the_app_runs_as_10001_and_owns_data_in_0700"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 5
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 100,
+  "duree_s": 125,
   "ecarts": [],
   "etapes": [
-   "état photographié : 8 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/3",
-   "après la solution : 3/3",
-   "après clean et run : 0/3",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/5",
+   "après la solution : 5/5",
+   "après clean et run : 0/5",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T19:27:18+01:00",
+  "horodatage": "2026-12-03T12:23:17+01:00",
   "host": "docker.lab",
   "id": "compose-persistance",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-persistance.log",
@@ -563,15 +571,17 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
+    "test_another_uid_can_neither_read_nor_write_the_data",
     "test_fresh_data_survives_container_replacement",
-    "test_named_volume_contains_the_initial_application_data"
+    "test_named_volume_contains_the_initial_application_data",
+    "test_the_app_runs_as_10001_and_owns_data_in_0700"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 5
   },
   "store": "containerd",
   "verdict": "VALIDE"
@@ -642,17 +652,19 @@
  "compose-premiere-stack": {
   "apres": {
    "echecs": [],
-   "passed": 3,
+   "passed": 5,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 3
+   "total": 5
   },
   "avant": {
    "echecs": [
+    "test_the_api_publishes_no_host_port",
     "test_the_declaration_recreates_both_services_without_manual_steps",
-    "test_two_compose_services_share_a_network_and_only_web_is_published",
+    "test_the_two_services_share_a_user_defined_network",
+    "test_web_is_published_on_loopback_only",
     "test_web_relays_live_api_content_through_service_discovery"
    ],
    "passed": 0,
@@ -660,20 +672,20 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 5
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 70,
+  "duree_s": 90,
   "ecarts": [],
   "etapes": [
-   "état photographié : 8 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/3",
-   "après la solution : 3/3",
-   "après clean et run : 0/3",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/5",
+   "après la solution : 5/5",
+   "après clean et run : 0/5",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T19:22:52+01:00",
+  "horodatage": "2026-12-03T12:17:36+01:00",
   "host": "docker.lab",
   "id": "compose-premiere-stack",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-premiere-stack.log",
@@ -686,8 +698,10 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
+    "test_the_api_publishes_no_host_port",
     "test_the_declaration_recreates_both_services_without_manual_steps",
-    "test_two_compose_services_share_a_network_and_only_web_is_published",
+    "test_the_two_services_share_a_user_defined_network",
+    "test_web_is_published_on_loopback_only",
     "test_web_relays_live_api_content_through_service_discovery"
    ],
    "passed": 0,
@@ -695,7 +709,7 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 5
   },
   "store": "containerd",
   "verdict": "VALIDE"
@@ -766,38 +780,39 @@
  "compose-resolution-des-variables": {
   "apres": {
    "echecs": [],
-   "passed": 3,
+   "passed": 4,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 3
+   "total": 4
   },
   "avant": {
    "echecs": [
     "test_explicit_deployment_file_resolves_the_image_and_release",
-    "test_runtime_environment_and_startup_expansion",
-    "test_shell_release_wins_and_recreation_restores_the_baseline"
+    "test_shell_release_wins_and_recreation_restores_the_baseline",
+    "test_the_container_environment_combines_the_three_sources",
+    "test_the_startup_report_is_expanded_inside_the_container"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 4
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 89,
+  "duree_s": 105,
   "ecarts": [],
   "etapes": [
-   "état photographié : 8 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/3",
-   "après la solution : 3/3",
-   "après clean et run : 0/3",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/4",
+   "après la solution : 4/4",
+   "après clean et run : 0/4",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T19:24:02+01:00",
+  "horodatage": "2026-12-03T12:19:07+01:00",
   "host": "docker.lab",
   "id": "compose-resolution-des-variables",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-resolution-des-variables.log",
@@ -811,15 +826,16 @@
   "rejeu": {
    "echecs": [
     "test_explicit_deployment_file_resolves_the_image_and_release",
-    "test_runtime_environment_and_startup_expansion",
-    "test_shell_release_wins_and_recreation_restores_the_baseline"
+    "test_shell_release_wins_and_recreation_restores_the_baseline",
+    "test_the_container_environment_combines_the_three_sources",
+    "test_the_startup_report_is_expanded_inside_the_container"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 4
   },
   "store": "containerd",
   "verdict": "VALIDE"
@@ -951,17 +967,19 @@
  "compose-sante-et-dependances": {
   "apres": {
    "echecs": [],
-   "passed": 3,
+   "passed": 5,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 3
+   "total": 5
   },
   "avant": {
    "echecs": [
-    "test_backend_health_and_successful_readiness_dependency",
-    "test_slow_and_never_ready_backends_gate_fresh_application_startup",
+    "test_a_never_ready_backend_keeps_the_application_stopped",
+    "test_a_slow_backend_delays_a_fresh_application_start",
+    "test_app_is_gated_on_a_healthy_backend",
+    "test_backend_becomes_healthy_and_app_consumes_readiness",
     "test_unready_backend_becomes_unhealthy_while_http_stays_alive"
    ],
    "passed": 0,
@@ -969,20 +987,20 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 5
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 172,
+  "duree_s": 189,
   "ecarts": [],
   "etapes": [
-   "état photographié : 9 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/3",
-   "après la solution : 3/3",
-   "après clean et run : 0/3",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/5",
+   "après la solution : 5/5",
+   "après clean et run : 0/5",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T19:47:09+01:00",
+  "horodatage": "2026-12-03T12:26:48+01:00",
   "host": "docker.lab",
   "id": "compose-sante-et-dependances",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-sante-et-dependances.log",
@@ -995,8 +1013,10 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_backend_health_and_successful_readiness_dependency",
-    "test_slow_and_never_ready_backends_gate_fresh_application_startup",
+    "test_a_never_ready_backend_keeps_the_application_stopped",
+    "test_a_slow_backend_delays_a_fresh_application_start",
+    "test_app_is_gated_on_a_healthy_backend",
+    "test_backend_becomes_healthy_and_app_consumes_readiness",
     "test_unready_backend_becomes_unhealthy_while_http_stays_alive"
    ],
    "passed": 0,
@@ -1004,7 +1024,7 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 5
   },
   "store": "containerd",
   "verdict": "VALIDE"
@@ -1077,38 +1097,41 @@
  "compose-secrets": {
   "apres": {
    "echecs": [],
-   "passed": 3,
+   "passed": 6,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 3
+   "total": 6
   },
   "avant": {
    "echecs": [
-    "test_compose_grants_the_file_secret_only_to_app",
-    "test_le_service_consomme_la_valeur_suivante_apres_une_recreation",
-    "test_secret_is_consumed_without_metadata_or_log_leaks"
+    "test_aucune_cle_ne_fuit",
+    "test_chaque_service_ne_voit_que_sa_propre_cle",
+    "test_export_consomme_la_cle_suivante",
+    "test_l_ancienne_cle_d_export_reste_intacte",
+    "test_la_declaration_recree_les_deux_services",
+    "test_sauvegarde_consomme_sa_cle"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 6
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 80,
+  "duree_s": 86,
   "ecarts": [],
   "etapes": [
-   "état photographié : 9 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/3",
-   "après la solution : 3/3",
-   "après clean et run : 0/3",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/6",
+   "après la solution : 6/6",
+   "après clean et run : 0/6",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T19:45:49+01:00",
+  "horodatage": "2026-12-03T12:25:22+01:00",
   "host": "docker.lab",
   "id": "compose-secrets",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-secrets.log",
@@ -1121,16 +1144,19 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_compose_grants_the_file_secret_only_to_app",
-    "test_le_service_consomme_la_valeur_suivante_apres_une_recreation",
-    "test_secret_is_consumed_without_metadata_or_log_leaks"
+    "test_aucune_cle_ne_fuit",
+    "test_chaque_service_ne_voit_que_sa_propre_cle",
+    "test_export_consomme_la_cle_suivante",
+    "test_l_ancienne_cle_d_export_reste_intacte",
+    "test_la_declaration_recree_les_deux_services",
+    "test_sauvegarde_consomme_sa_cle"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 6
   },
   "store": "containerd",
   "verdict": "VALIDE"
