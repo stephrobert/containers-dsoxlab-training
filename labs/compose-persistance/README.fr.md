@@ -1,9 +1,9 @@
 # Conserver les données après recréation Compose
 
 La leçon suit les données d'une base à travers les recréations. Ce cours ajoute
-cinq situations : des données qui semblent perdues, un volume que Compose ne
-gère pas, une faute de nom, ce qu'un volume vide reçoit de l'image, et un
-volume retiré du fichier.
+six situations : des données qui semblent perdues, un volume que Compose ne
+gère pas, une faute de nom, ce qu'un volume vide reçoit de l'image, un volume
+retiré du fichier, et un volume pour un service qui ne tourne pas en root.
 
 Vous travaillez dans `~/essai-garde`, sur des projets et des volumes `essai-*`.
 Le challenge porte sur le projet `dsoxlab-persistance` : n'y touchez pas
@@ -177,6 +177,46 @@ ligne-1
 `down -v` ne supprime que les volumes que le fichier déclare encore. Le volume
 retiré du fichier reste sur la machine avec ses données : vous pouvez les
 relire, et c'est aussi lui qui remplit le disque si personne ne le cherche.
+
+## 👤 Exercice 6 : un volume pour un service qui ne tourne pas en root
+
+Lancez un service sous l'UID 2000, puis réglez le propriétaire et le mode du
+volume que Compose a créé pour lui :
+
+```bash
+cat > proprio.yaml <<'EOF'
+services:
+  lecteur:
+    image: ${IMAGE}
+    init: true
+    user: "2000:2000"
+    command: sleep 600
+    volumes:
+      - cahier:/cahier
+volumes:
+  cahier:
+EOF
+docker compose -p essai-proprio -f proprio.yaml up -d
+docker compose -p essai-proprio -f proprio.yaml exec lecteur sh -c 'id -u; stat -c "%u:%g %a" /cahier; touch /cahier/page'
+docker compose -p essai-proprio -f proprio.yaml run --rm --user 0:0 lecteur sh -c 'chown 2000:2000 /cahier && chmod 750 /cahier'
+docker compose -p essai-proprio -f proprio.yaml exec lecteur sh -c 'touch /cahier/page && stat -c "%u:%g %a" /cahier'
+docker compose -p essai-proprio -f proprio.yaml up -d --force-recreate
+docker compose -p essai-proprio -f proprio.yaml exec lecteur stat -c '%u:%g %a' /cahier
+docker compose -p essai-proprio -f proprio.yaml down -v
+```
+
+```text
+2000
+0:0 755
+touch: /cahier/page: Permission denied
+2000:2000 750
+2000:2000 750
+```
+
+Compose crée le volume vide, au nom de root. Un service lancé sous l'UID 2000
+ne peut donc pas y écrire. Un conteneur jetable lancé en root avec `run --rm
+--user 0:0` règle le propriétaire et le mode une fois. Ces droits sont portés
+par le volume : le conteneur recréé les retrouve.
 
 ## 🧹 Nettoyage
 

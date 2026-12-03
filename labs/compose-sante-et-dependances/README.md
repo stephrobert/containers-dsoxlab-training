@@ -41,7 +41,7 @@ services:
       base:
         condition: service_healthy
 EOF
-sonde() { docker inspect essai-pouls-base-1 --format '{{with index .State.Health.Log 0}}{{.ExitCode}} {{.Output}}{{end}}'; }
+sonde() { docker inspect essai-pouls-base-1 --format '{{$d := ""}}{{range .State.Health.Log}}{{$d = .}}{{end}}{{with $d}}{{.ExitCode}} {{.Output}}{{end}}'; }
 ```
 
 ```text

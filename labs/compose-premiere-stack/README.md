@@ -94,7 +94,8 @@ vitrine running
 `exec` enters the running container. `run` creates another one from the same
 description: it does not see its neighbour's file. It does not publish the
 service's ports, and asking it to fails here since the port is already taken.
-`--rm` removes it at the end.
+`--rm` removes it at the end. The empty line comes from `docker compose run`:
+when the command it runs fails, Compose adds a newline after its message.
 
 ## 👯 Exercise 3: several containers for one service
 

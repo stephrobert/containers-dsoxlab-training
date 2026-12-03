@@ -52,18 +52,19 @@ novembre 2026. Les adresses et les identifiants seront différents chez vous.
 Demandez la liste des variables que le fichier attend :
 
 ```bash
-docker compose config --variables | awk '{print $1, $2, $3}' | sort
+docker compose config --variables
 ```
 
 ```text
-DIAGNOSTIC false active
-IMAGE false
-NAME REQUIRED DEFAULT
-NIVEAU false normal
+NAME                REQUIRED            DEFAULT VALUE       ALTERNATE VALUE
+IMAGE               false                                   
+NIVEAU              false               normal              
+DIAGNOSTIC          false                                   active
 ```
 
-Chaque ligne donne le nom, si la variable est obligatoire, et sa valeur par
-défaut ou de remplacement. C'est la première chose à lire dans un
+Chaque ligne donne le nom, si la variable est obligatoire, sa valeur par défaut
+(écrite `:-` dans le fichier) et sa valeur de remplacement (écrite `:+`).
+L'ordre des lignes peut changer d'un lancement à l'autre. C'est la première chose à lire dans un
 `compose.yaml` que vous n'avez pas écrit.
 
 ## 🎚️ Exercice 2 : une valeur conditionnelle
