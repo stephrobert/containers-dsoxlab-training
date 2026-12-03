@@ -355,18 +355,18 @@
    "status": "failed",
    "total": 4
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 170,
+  "duree_s": 203,
   "ecarts": [],
   "etapes": [
-   "état photographié : 11 image(s), 0 conteneur(s), 0 volume(s)",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
    "avant le travail : 0/4",
    "après la solution : 4/4",
    "après clean et run : 0/4",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T21:44:03+01:00",
+  "horodatage": "2026-12-03T17:51:45+01:00",
   "host": "docker.lab",
   "id": "compose-correlation-et-saturation",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-correlation-et-saturation.log",
@@ -726,10 +726,10 @@
   },
   "avant": {
    "echecs": [
-    "test_la_variante_de_developpement_monte_les_sources",
-    "test_le_deploiement_tourne_sans_aucun_montage",
-    "test_le_fichier_de_base_ne_porte_aucun_montage",
-    "test_le_service_optionnel_n_apparait_que_sous_son_profil"
+    "test_la_base_reste_intacte_et_les_variantes_la_derivent",
+    "test_la_production_tourne_et_repond_production",
+    "test_la_recette_publie_son_port_et_repond_recette",
+    "test_la_sauvegarde_n_existe_que_sous_son_profil_en_production"
    ],
    "passed": 0,
    "recorded": true,
@@ -738,18 +738,18 @@
    "status": "failed",
    "total": 4
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 78,
+  "duree_s": 86,
   "ecarts": [],
   "etapes": [
-   "état photographié : 9 image(s), 0 conteneur(s), 0 volume(s)",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
    "avant le travail : 0/4",
    "après la solution : 4/4",
    "après clean et run : 0/4",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T19:52:25+01:00",
+  "horodatage": "2026-12-03T17:55:08+01:00",
   "host": "docker.lab",
   "id": "compose-profils-et-variantes",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-profils-et-variantes.log",
@@ -762,10 +762,10 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_la_variante_de_developpement_monte_les_sources",
-    "test_le_deploiement_tourne_sans_aucun_montage",
-    "test_le_fichier_de_base_ne_porte_aucun_montage",
-    "test_le_service_optionnel_n_apparait_que_sous_son_profil"
+    "test_la_base_reste_intacte_et_les_variantes_la_derivent",
+    "test_la_production_tourne_et_repond_production",
+    "test_la_recette_publie_son_port_et_repond_recette",
+    "test_la_sauvegarde_n_existe_que_sous_son_profil_en_production"
    ],
    "passed": 0,
    "recorded": true,
@@ -843,38 +843,39 @@
  "compose-ressources": {
   "apres": {
    "echecs": [],
-   "passed": 3,
+   "passed": 4,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 3
+   "total": 4
   },
   "avant": {
    "echecs": [
-    "test_half_cpu_budget_actually_throttles_a_bounded_workload",
-    "test_memory_and_process_budgets_are_effective",
-    "test_recreation_keeps_all_effective_budgets"
+    "test_le_guichet_garde_tout_le_processeur_et_borne_sa_memoire",
+    "test_le_quota_du_traitement_bride_une_charge_reelle",
+    "test_les_budgets_survivent_a_la_recreation",
+    "test_traitement_tient_dans_sa_memoire_et_ses_processus"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 4
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 71,
+  "duree_s": 75,
   "ecarts": [],
   "etapes": [
-   "état photographié : 9 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/3",
-   "après la solution : 3/3",
-   "après clean et run : 0/3",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/4",
+   "après la solution : 4/4",
+   "après clean et run : 0/4",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T19:51:14+01:00",
+  "horodatage": "2026-12-03T17:56:34+01:00",
   "host": "docker.lab",
   "id": "compose-ressources",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-ressources.log",
@@ -887,16 +888,17 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_half_cpu_budget_actually_throttles_a_bounded_workload",
-    "test_memory_and_process_budgets_are_effective",
-    "test_recreation_keeps_all_effective_budgets"
+    "test_le_guichet_garde_tout_le_processeur_et_borne_sa_memoire",
+    "test_le_quota_du_traitement_bride_une_charge_reelle",
+    "test_les_budgets_survivent_a_la_recreation",
+    "test_traitement_tient_dans_sa_memoire_et_ses_processus"
    ],
    "passed": 0,
    "recorded": true,
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 4
   },
   "store": "containerd",
   "verdict": "VALIDE"
@@ -925,18 +927,18 @@
    "status": "failed",
    "total": 4
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 153,
+  "duree_s": 185,
   "ecarts": [],
   "etapes": [
-   "état photographié : 11 image(s), 0 conteneur(s), 0 volume(s)",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
    "avant le travail : 0/4",
    "après la solution : 4/4",
    "après clean et run : 0/4",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T21:47:53+01:00",
+  "horodatage": "2026-12-03T17:57:49+01:00",
   "host": "docker.lab",
   "id": "compose-retour-arriere",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-retour-arriere.log",
@@ -1041,11 +1043,11 @@
   },
   "avant": {
    "echecs": [
-    "test_la_cible_est_un_projet_distinct_et_debout",
-    "test_la_cible_sert_exactement_les_donnees_de_la_source",
-    "test_la_cible_sert_ses_planches_par_le_web_et_non_seulement_son_volume",
-    "test_la_sauvegarde_de_la_base_est_logique_et_relisible",
-    "test_les_planches_et_la_configuration_sont_archivees"
+    "test_l_herbier_est_releve_et_sert_sur_son_port",
+    "test_la_base_est_celle_de_la_derniere_sauvegarde_complete",
+    "test_la_reprise_est_sauvegardee_et_se_relit_en_entier",
+    "test_le_lecteur_garde_son_droit_de_lecture",
+    "test_toutes_les_planches_sont_rendues_et_servies"
    ],
    "passed": 0,
    "recorded": true,
@@ -1054,18 +1056,18 @@
    "status": "failed",
    "total": 5
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 60,
+  "duree_s": 120,
   "ecarts": [],
   "etapes": [
-   "état photographié : 11 image(s), 0 conteneur(s), 0 volume(s)",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
    "avant le travail : 0/5",
    "après la solution : 5/5",
    "après clean et run : 0/5",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T21:46:53+01:00",
+  "horodatage": "2026-12-03T18:00:54+01:00",
   "host": "docker.lab",
   "id": "compose-sauver-et-restaurer",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-sauver-et-restaurer.log",
@@ -1078,11 +1080,11 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_la_cible_est_un_projet_distinct_et_debout",
-    "test_la_cible_sert_exactement_les_donnees_de_la_source",
-    "test_la_cible_sert_ses_planches_par_le_web_et_non_seulement_son_volume",
-    "test_la_sauvegarde_de_la_base_est_logique_et_relisible",
-    "test_les_planches_et_la_configuration_sont_archivees"
+    "test_l_herbier_est_releve_et_sert_sur_son_port",
+    "test_la_base_est_celle_de_la_derniere_sauvegarde_complete",
+    "test_la_reprise_est_sauvegardee_et_se_relit_en_entier",
+    "test_le_lecteur_garde_son_droit_de_lecture",
+    "test_toutes_les_planches_sont_rendues_et_servies"
    ],
    "passed": 0,
    "recorded": true,
@@ -1164,17 +1166,19 @@
  "compose-tache-de-migration": {
   "apres": {
    "echecs": [],
-   "passed": 3,
+   "passed": 5,
    "recorded": true,
    "score": 100,
    "skipped": 0,
    "status": "passed",
-   "total": 3
+   "total": 5
   },
   "avant": {
    "echecs": [
-    "test_cold_start_and_failed_migration_gate_on_isolated_volumes",
-    "test_one_shot_migration_and_successful_dependency",
+    "test_a_failed_migration_keeps_app_from_starting",
+    "test_a_fresh_empty_volume_is_migrated_in_a_separate_project",
+    "test_app_waits_for_a_successful_migration",
+    "test_migrate_runs_once_and_app_stays_up",
     "test_rerunning_the_migration_preserves_new_application_records"
    ],
    "passed": 0,
@@ -1182,20 +1186,20 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 5
   },
-  "date": "2026-11-24",
+  "date": "2026-12-03",
   "docker": "29.9.2",
-  "duree_s": 73,
+  "duree_s": 102,
   "ecarts": [],
   "etapes": [
-   "état photographié : 9 image(s), 0 conteneur(s), 0 volume(s)",
-   "avant le travail : 0/3",
-   "après la solution : 3/3",
-   "après clean et run : 0/3",
+   "état photographié : 1 image(s), 0 conteneur(s), 0 volume(s)",
+   "avant le travail : 0/5",
+   "après la solution : 5/5",
+   "après clean et run : 0/5",
    "moteur rendu intact"
   ],
-  "horodatage": "2026-11-24T19:50:01+01:00",
+  "horodatage": "2026-12-03T18:02:54+01:00",
   "host": "docker.lab",
   "id": "compose-tache-de-migration",
   "journal": ".cache/dsoxlab/containers-dsoxlab-training/validation-compose-tache-de-migration.log",
@@ -1208,8 +1212,10 @@
   "raisons": [],
   "rejeu": {
    "echecs": [
-    "test_cold_start_and_failed_migration_gate_on_isolated_volumes",
-    "test_one_shot_migration_and_successful_dependency",
+    "test_a_failed_migration_keeps_app_from_starting",
+    "test_a_fresh_empty_volume_is_migrated_in_a_separate_project",
+    "test_app_waits_for_a_successful_migration",
+    "test_migrate_runs_once_and_app_stays_up",
     "test_rerunning_the_migration_preserves_new_application_records"
    ],
    "passed": 0,
@@ -1217,7 +1223,7 @@
    "score": 0,
    "skipped": 0,
    "status": "failed",
-   "total": 3
+   "total": 5
   },
   "store": "containerd",
   "verdict": "VALIDE"
