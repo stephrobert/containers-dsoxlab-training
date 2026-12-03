@@ -51,6 +51,12 @@ criteria:
       - test_la_base_ne_publie_aucun_port
     lessons:
       - https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/publier-un-port/
+  - id: bind-en-lecture-seule
+    label: "The service reads its host configuration through a read-only bind mount, and the host copy stays intact"
+    tests:
+      - test_la_grille_est_lue_sans_pouvoir_etre_modifiee
+    lessons:
+      - https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/volumes/
 estimated_time: 45m
 runtime:
   type: vm

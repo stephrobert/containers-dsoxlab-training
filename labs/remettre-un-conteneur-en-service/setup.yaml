@@ -136,8 +136,17 @@
           if ! test -s /data/jeton; then
             od -An -tx1 -N6 /dev/urandom | tr -d ' \n' > /data/jeton
           fi
+          # Le service note l'heure de sa derniere lecture A COTE de sa
+          # grille. Monte en ecriture, il modifie donc la copie de l'hote.
+          if test -r /etc/tarifs/grille.conf; then
+            date -u +%s > /etc/tarifs/.derniere-lecture 2>/dev/null || true
+          fi
           while true; do
-            printf 'jeton=%s\n' "$(cat /data/jeton)" | nc -l -p 80 || true
+            reponse="jeton=$(cat /data/jeton)"
+            if test -r /etc/tarifs/grille.conf; then
+              reponse="$reponse grille=$(head -n 1 /etc/tarifs/grille.conf)"
+            fi
+            printf '%s\n' "$reponse" | nc -l -p 80 || true
           done
 
     - name: Écrire l'image de service du challenge
@@ -167,6 +176,20 @@
           path.write_text(json.dumps(state))
           PY
       changed_when: true
+    # LA GRILLE DE RÉFÉRENCE vit sur l'hôte : le catalogue doit la lire sans
+    # pouvoir la modifier. Son empreinte est gardée par le banc.
+    - name: Déposer la grille des tarifs sur l'hôte
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          install -d -m 0755 {{ atelier }}/tarifs
+          printf 'devise=%s\n' "$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')" > {{ atelier }}/tarifs/grille.conf
+          printf 'remise=%s\n' "$(od -An -tu1 -N1 /dev/urandom | tr -d ' ')" >> {{ atelier }}/tarifs/grille.conf
+          chmod 0644 {{ atelier }}/tarifs/grille.conf
+          python3 -c 'import hashlib, json, pathlib; p = pathlib.Path("/root/.lab-diagnostic-state.json"); s = json.loads(p.read_text()); s["grille_sha"] = hashlib.sha256(pathlib.Path("{{ atelier }}/tarifs/grille.conf").read_bytes()).hexdigest(); p.write_text(json.dumps(s))'
+        executable: /bin/bash
+      changed_when: true
+
     - name: Créer le volume durable du catalogue
       ansible.builtin.command:
         cmd: docker volume create --label dsoxlab.lab=remettre-un-conteneur-en-service dsoxlab-diagnostic-data
@@ -227,7 +250,7 @@
           Depuis `boutique`, rien ne repond. Et l audit de la semaine signale
           par ailleurs que la base est joignable depuis l exterieur.
 
-          Cinq choses sont attendues a la fin :
+          Six choses sont attendues a la fin :
 
             1. depuis `boutique`, le nom `base` se resout vers une adresse que
                `catalogue` porte reellement.
@@ -241,9 +264,13 @@
                fournie. Installez /opt/lab-remise-en-service/recreate.sh executable,
                sans argument : une recreation conserve le jeton nouveau
                ecrit dans /data/jeton et la reponse depuis boutique.
+            6. le catalogue lit sa grille de tarifs dans /etc/tarifs/. La
+               grille de reference est sur l hote, dans
+               /opt/lab-remise-en-service/tarifs/ : il doit la lire, sans
+               pouvoir la modifier.
 
           C est une EPREUVE. Rien ne vous sera reexplique : les labs reseau du
-          parcours l ont enseigne, celle-ci le mesure. Cinq controles de
+          parcours l ont enseigne, celle-ci le mesure. Six controles de
           poids egal, 75 points pour reussir, et tout est note sur l etat reel
           du moteur.
 

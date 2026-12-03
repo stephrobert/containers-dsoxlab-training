@@ -10,3 +10,5 @@ criteria:
     label: "L'application joint sa base sous le nom qu'elle utilise, l'exploitation garde le nom réel"
   - id: base-non-publiee
     label: "La base ne publie aucun port"
+  - id: bind-en-lecture-seule
+    label: "Le service lit sa configuration de l'hôte par un montage bind en lecture seule, et la copie de l'hôte reste intacte"

@@ -1,4 +1,4 @@
-"""Tests fonctionnels du challenge remettre-un-conteneur-en-service : cinq contrôles de poids égal.
+"""Tests fonctionnels du challenge remettre-un-conteneur-en-service : six contrôles de poids égal.
 
 C'EST UNE ÉPREUVE, et cela change ce que les messages doivent dire. Un lab
 guide : son message nomme le geste qui manque. Un challenge évalue : son message
@@ -15,7 +15,8 @@ LA PANNE POSÉE, qui n'est dite nulle part dans l'énoncé :
 TROIS SYMPTÔMES, UNE CORRECTION POSSIBLE : recréer `catalogue` sur le réseau de
 `boutique`, avec l'alias et sans publication. C'est ce qui fait la valeur de
 l'épreuve. Quatre contrôles mesurent le diagnostic réseau ; le cinquième
-exige une recréation qui conserve les données et les protections.
+exige une recréation qui conserve les données et les protections ; le
+sixième exige que la grille de l'hôte soit lue sans pouvoir être modifiée.
 
 POURQUOI LE CONTRÔLE 4 EXIGE LE VRAI NOM. Sans lui, renommer le conteneur en
 `base` satisferait les trois autres, et l'apprenant n'aurait rien appris des
@@ -47,6 +48,8 @@ import pytest
 from conftest import lab_host, message
 
 APPLICATION = "boutique"
+GRILLE_HOTE = "/opt/lab-remise-en-service/tarifs"
+GRILLE_CIBLE = "/etc/tarifs"
 BASE = "catalogue"
 NOM_ATTENDU = "base"
 PORT = 80
@@ -312,4 +315,70 @@ def test_le_nom_reel_de_la_base_se_resout_aussi(host) -> None:
         fr=f"`{BASE}` se résout vers {trouvee}, mais le conteneur ne porte pas "
            "cette adresse.\n"
            f"  adresses de `{BASE}` : {', '.join(sorted(portees)) or '(aucune)'}",
+    )
+
+
+def test_la_grille_est_lue_sans_pouvoir_etre_modifiee(host) -> None:
+    """La grille de l'hôte est montée en bind, en lecture seule.
+
+    LE CATALOGUE NOTE SA DERNIÈRE LECTURE À CÔTÉ DE SA GRILLE. Monté en
+    écriture, il modifie donc la copie de l'hôte : c'est ce que le dernier
+    point mesure. Il vient après la recréation dans ce fichier, donc il
+    regarde le conteneur que `recreate.sh` a posé.
+
+    L'ESSAI D'ÉCRITURE N'EST JOUÉ QUE SUR UN MONTAGE DÉJÀ VU EN LECTURE SEULE,
+    et il vise un fichier neuf : le contrôle ne modifie jamais la grille.
+    """
+    _tourne(host, BASE)
+    etat = json.loads(host.run("cat /root/.lab-diagnostic-state.json").stdout or "{}")
+    inspecte = host.run("docker inspect %s", BASE)
+    montages = [
+        m for m in (json.loads(inspecte.stdout)[0]["Mounts"] if inspecte.rc == 0 else [])
+        if m.get("Destination") == GRILLE_CIBLE
+    ]
+    assert montages, message(
+        en=f"`{BASE}` mounts nothing on {GRILLE_CIBLE}: the service does not "
+           "see its rate grid.",
+        fr=f"`{BASE}` ne monte rien sur {GRILLE_CIBLE} : le service ne voit "
+           "pas sa grille de tarifs.",
+    )
+    montage = montages[0]
+    assert montage.get("Type") == "bind" and montage.get("Source") == GRILLE_HOTE, message(
+        en=f"{GRILLE_CIBLE} in `{BASE}` is a `{montage.get('Type')}` mount of "
+           f"`{montage.get('Source') or montage.get('Name')}`, not the host "
+           f"directory {GRILLE_HOTE}.",
+        fr=f"{GRILLE_CIBLE} dans `{BASE}` est un montage `{montage.get('Type')}` "
+           f"de `{montage.get('Source') or montage.get('Name')}`, pas le "
+           f"répertoire de l'hôte {GRILLE_HOTE}.",
+    )
+    assert montage.get("RW") is False, message(
+        en=f"{GRILLE_CIBLE} is mounted read-write in `{BASE}`: the service can "
+           "change the host copy.",
+        fr=f"{GRILLE_CIBLE} est monté en lecture et écriture dans `{BASE}` : le "
+           "service peut modifier la copie de l'hôte.",
+    )
+    lu = host.run("docker exec %s cat %s", BASE, f"{GRILLE_CIBLE}/grille.conf")
+    attendu = host.file(f"{GRILLE_HOTE}/grille.conf")
+    assert lu.rc == 0 and attendu.exists and lu.stdout == attendu.content_string, message(
+        en=f"`{BASE}` does not read the same grid as the host in "
+           f"{GRILLE_CIBLE}/grille.conf.",
+        fr=f"`{BASE}` ne lit pas la même grille que l'hôte dans "
+           f"{GRILLE_CIBLE}/grille.conf.",
+    )
+    essai = host.run(
+        "docker exec %s sh -c %s", BASE, f"echo essai > {GRILLE_CIBLE}/.essai-ecriture",
+    )
+    assert essai.rc != 0, message(
+        en=f"A write into {GRILLE_CIBLE} succeeds from `{BASE}`.",
+        fr=f"Une écriture dans {GRILLE_CIBLE} réussit depuis `{BASE}`.",
+    )
+    empreinte = host.run("sha256sum %s", f"{GRILLE_HOTE}/grille.conf").stdout.split()
+    contenu = sorted(host.run("ls -A %s", GRILLE_HOTE).stdout.split())
+    assert empreinte[:1] == [etat.get("grille_sha")] and contenu == ["grille.conf"], message(
+        en=f"The host copy in {GRILLE_HOTE} is no longer the one supplied.\n"
+           f"  content: {', '.join(contenu) or '(empty)'}\n"
+           "A container that could write there has changed it.",
+        fr=f"La copie de l'hôte dans {GRILLE_HOTE} n'est plus celle fournie.\n"
+           f"  contenu : {', '.join(contenu) or '(vide)'}\n"
+           "Un conteneur qui pouvait y écrire l'a modifiée.",
     )

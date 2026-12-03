@@ -38,6 +38,9 @@ Les deux sont bâtis sur l'image `lab-diagnostic:1.0`.
    dans `/data/jeton`. Le remplaçant sert cette valeur exacte depuis `boutique`
    et reste non exposé. Tout réseau ajouté porte
    `dsoxlab.lab=remettre-un-conteneur-en-service` ; aucun prune global.
+6. `catalogue` lit sa grille de tarifs dans `/etc/tarifs/`. La grille de
+   référence est sur l'hôte, dans `/opt/lab-remise-en-service/tarifs/` : il
+   doit la lire, sans pouvoir la modifier.
 
 L'énoncé est aussi déposé dans `/opt/MISSION.md`.
 
@@ -48,7 +51,7 @@ qu'il faut savoir : le réseau par défaut et ses limites, un réseau dédié et
 résolution de noms, la publication de ports et ses trois postures. Celle-ci
 mesure.
 
-Cinq contrôles de poids égal, **75 points pour réussir**, et tout est noté sur
+Six contrôles de poids égal, **75 points pour réussir**, et tout est noté sur
 l'état réel du moteur. Les messages des contrôles nomment le symptôme, pas le
 geste : c'est à vous de faire le lien.
 La conservation des données est critique dans le parcours : le seuil
@@ -82,7 +85,7 @@ Les deux tournent, les deux répondent quand on les interroge de l'intérieur, e
 l'application ne joint rien. L'audit signale par ailleurs que la base est
 joignable depuis l'extérieur.
 
-### Les cinq contrôles
+### Les six contrôles
 
 **1. Depuis `boutique`, le nom `base` se résout**, vers une adresse que
 `catalogue` porte réellement.
@@ -112,12 +115,19 @@ Installez `/opt/lab-remise-en-service/recreate.sh` : le nouveau conteneur sert l
 valeur nouvelle de `/data/jeton` via le chemin corrigé, sans exposition.
 Tout réseau ajouté porte `dsoxlab.lab=remettre-un-conteneur-en-service` ; aucun prune global.
 
+**6. La grille de l'hôte est lue, sans pouvoir être modifiée.**
+
+`catalogue` lit sa grille dans `/etc/tarifs/`, et la grille de référence est
+sur l'hôte, dans `/opt/lab-remise-en-service/tarifs/`. Le conteneur la lit
+telle quelle, il ne peut pas y écrire, et la copie de l'hôte reste celle
+fournie.
+
 ### C'est une épreuve
 
-**Rien ne vous sera réexpliqué.** Les cinq labs réseau du parcours ont enseigné
-ce qu'il faut savoir. Celle-ci mesure.
+**Rien ne vous sera réexpliqué.** Les labs réseau et stockage du parcours ont
+enseigné ce qu'il faut savoir. Celle-ci mesure.
 
-Cinq contrôles de poids égal, **75 points pour réussir**. Les messages des
+Six contrôles de poids égal, **75 points pour réussir**. Les messages des
 contrôles nomment le symptôme, jamais le geste : faire le lien est le travail.
 Le seuil numérique n'annule pas la conservation critique des données du parcours.
 

@@ -37,6 +37,9 @@ Both are built on the image `lab-diagnostic:1.0`.
    `/data/jeton`; the replacement serves that exact value from `boutique`
    and remains unexposed. Label any added network
    `dsoxlab.lab=remettre-un-conteneur-en-service`; no global prune is permitted.
+6. `catalogue` reads its rate grid in `/etc/tarifs/`. The reference grid is on
+   the host, in `/opt/lab-remise-en-service/tarifs/`: it must read it, without
+   being able to change it.
 
 The brief is also written to `/opt/MISSION.md`.
 
@@ -47,7 +50,7 @@ taught what is needed: the default network and its limits, a dedicated network
 and its name resolution, port publishing and its three postures. This one
 measures.
 
-Five checks of equal weight, **75 points to pass**, and everything is graded on
+Six checks of equal weight, **75 points to pass**, and everything is graded on
 the real state of the engine. The checks' messages name the symptom, not the
 move: making the link is your job.
 The course's data-preservation requirement is critical: reaching the numerical
@@ -79,7 +82,7 @@ Both are running, both answer when questioned from the inside, and the
 application reaches nothing. The audit also reports that the database is
 reachable from the outside.
 
-### The five checks
+### The six checks
 
 **1. From `boutique`, the name `base` resolves**, to an address `catalogue`
 actually carries.
@@ -109,12 +112,18 @@ Implement `/opt/lab-remise-en-service/recreate.sh`; the new container must serve
 fresh `/data/jeton` value through the corrected application path without exposure.
 Added networks carry `dsoxlab.lab=remettre-un-conteneur-en-service`; no global prune.
 
+**6. The host grid is read, without being changeable.**
+
+`catalogue` reads its grid in `/etc/tarifs/`, and the reference grid is on the
+host, in `/opt/lab-remise-en-service/tarifs/`. The container reads it as it is,
+it cannot write there, and the host copy stays the one supplied.
+
 ### This is an assessment
 
-**Nothing will be explained to you again.** The five networking labs of the
-course taught what is needed. This one measures.
+**Nothing will be explained to you again.** The networking and storage labs of
+the course taught what is needed. This one measures.
 
-Five checks of equal weight, **75 points to pass**. The checks' messages name
+Six checks of equal weight, **75 points to pass**. The checks' messages name
 the symptom, never the move: making the link is the work.
 The numerical threshold does not waive critical data preservation in the course.
 
