@@ -2,9 +2,9 @@
 # formation : scenario, setup et tests restent a ecrire APRES mesure sur la
 # machine (regle B). Voir LABS-A-ECRIRE-AUDIT.md a la racine du catalogue.
 id: compose-profils-et-variantes
-title: Two variants from one base, and no dev mount left in deployment
+title: "Derive a staging and a production from one Compose base file"
 level: c4
-description: "One Compose application starts in development or in deployment: only the first sees the workstation's sources, and an optional service stays off until it is asked for."
+description: "Two override files turn one untouched base file into a staging and a production; the production adds a backup service that only exists under its profile."
 skills:
 - docker
 - compose

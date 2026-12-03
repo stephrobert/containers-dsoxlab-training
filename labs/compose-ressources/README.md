@@ -1,4 +1,4 @@
-# Enforce Compose resource budgets on the engine
+# Cap a night job without choking the front desk with Compose budgets
 
 The lesson sets three limits and reads what the kernel applies. This course
 adds five situations: a reservation that limits nothing, two notations that
@@ -18,8 +18,8 @@ Start the lab:
 dsoxlab run compose-ressources
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. The `noyau` function
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. The `noyau` function
 prints cgroup settings, read in the container. **Keep the same terminal until
 the cleanup**: the variables only exist in it.
 
@@ -68,6 +68,11 @@ cpu.max = max 100000
 `memory.max` and `cpu.max` are `max`: nothing is capped. The reservation
 protects 24 MiB when memory runs short, and the weight arbitrates between
 containers when the CPU is saturated. Alone, this service can take everything.
+
+Why 35 and not 256? `cpu_shares` uses Docker's scale, where 1024 is the
+default. `cpu.weight` uses the cgroup v2 scale, from 1 to 10,000, where 100 is
+the default. The runtime converts one into the other: on this Docker, 1024
+gives 100, 256 gives 35 and 2048 gives 174.
 
 ## ⚔️ Exercise 2: two notations that contradict each other
 
@@ -217,16 +222,16 @@ dsoxlab check compose-ressources
 ```text
 ╭─── Result: compose-ressources ────╮
 │  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests  │
+│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
 ╰───────────────────────────────────╯
 ```
 
-0 out of 3: that is the expected result. The challenge is ready.
+0 out of 4: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: three budgets to set, and to find again in
-the kernel after a recreation.
+Your turn, on your own this time: two services with opposite needs, a budget
+for each, and limits to find again in the kernel after a recreation.
 
 ```bash
 dsoxlab run compose-ressources

@@ -2,37 +2,42 @@
 # Joué par `dsoxlab run` avant d'ouvrir la session : il pose la situation que
 # le scénario décrit.
 #
-# CE QUE CE LAB POSE, ET POURQUOI. Une stack Compose DEBOUT et qui sert déjà des
-# données : un herbier, sa base PostgreSQL et son volume de planches. L'apprenant
-# doit la sauvegarder, puis la restaurer dans un projet NEUF, et prouver que ce
-# que la cible sert est bien ce que la source servait.
+# CE QUE CE LAB POSE. Une stack Compose PERDUE, et ses sauvegardes de nuit. Le
+# setup monte l'herbier (une base PostgreSQL et un volume de planches servi par
+# nginx), prend les sauvegardes comme le ferait une tâche de nuit, puis détruit
+# la stack. L'apprenant ne reçoit que les sauvegardes.
 #
-# LA STACK EST POSÉE PAR LE SETUP, ET C'EST DÉLIBÉRÉ. La leçon enseigne la
-# sauvegarde et la restauration, pas l'écriture d'une stack : la demander ici
-# noterait le module précédent. L'apprenant reçoit donc une stack qui marche, et
-# tout son travail porte sur ce que la leçon a introduit.
+# LE PIÈGE EST DANS LES SAUVEGARDES, et c'est celui de l'exercice 3 du cours. Le
+# dump de mardi, le plus récent, est COUPÉ : le disque s'est rempli. Sa table des
+# matières est intacte, donc `pg_restore --list` le lit sans erreur. Seule une
+# relecture entière (`pg_restore -f /dev/null`) le refuse. Le bon dump est celui
+# de lundi. Le setup VÉRIFIE que la coupure trompe bien `--list` : sinon le lab
+# ne poserait plus le piège qu'il annonce.
 #
 # LES VALEURS SONT TIRÉES AU SORT à chaque passage. Une empreinte figée dans un
 # dépôt public est une réponse publiée, et ce lab se prouve par empreinte.
+#
+# LES IMAGES QUE LE LAB A TIRÉES SONT RENDUES par le nettoyage, et elles seules.
 - name: Préparer le lab compose-sauver-et-restaurer
   hosts: lab_target
   become: true
   vars:
     atelier: /opt/lab-sauver-restaurer
     source: /opt/lab-sauver-restaurer/herbier
+    nuit: /opt/lab-sauver-restaurer/nuit
     sauvegardes: /opt/lab-sauver-restaurer/sauvegardes
     etat: /root/.lab-sauver-restaurer.json
     projet: herbier
-    port_source: 18530
-    # Les images de la leçon C32, épinglées par digest. La leçon travaille sur
-    # PostgreSQL 18, dernière majeure : un lab qui montrerait une autre majeure
-    # mesurerait un moteur que l'apprenant n'installera pas.
+    port: 18530
+    apprenant: "{{ ansible_user | default('ansible') }}"
+    # Les images de la leçon C32, épinglées par digest. PostgreSQL 18 est la
+    # dernière majeure.
     image_base: >-
       postgres:18.6-alpine3.24@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
     image_vitrine: >-
       nginx:1.30.6-alpine@sha256:0e52bd054126cdc040b1276c0af347aeb02a41b9cfe305d6094767ac30e97949
     image_alpine: >-
-      alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+      alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
   tasks:
     - name: Installer Docker et Compose
       ansible.builtin.apt:
@@ -48,26 +53,18 @@
 
     - name: Autoriser le compte apprenant
       ansible.builtin.user:
-        name: "{{ ansible_user | default('ansible') }}"
+        name: "{{ apprenant }}"
         groups: docker
         append: true
 
     - name: Retirer les restes d'un passage précédent, et eux seuls
-      # DEUX CAS QU'IL FAUT DISTINGUER, et c'est tout le sujet de cette tâche.
-      #
       # Un projet `herbier` laissé par un passage PRÉCÉDENT de ce lab doit
-      # partir, sans quoi le lab n'est plus rejouable : le cycle de validation
-      # enchaîne `clean` puis `run`, et un `run` qui refuse de s'installer rend
-      # le lab non reprenable.
-      #
-      # Un projet du même nom qui appartiendrait à QUELQU'UN D'AUTRE doit au
-      # contraire faire échouer le setup : l'écraser détruirait sans un mot le
-      # travail qu'il était venu préserver.
-      #
-      # L'étiquette `dsoxlab.lab` tranche. Elle est posée sur les services du
-      # `compose.yaml` que ce setup écrit, donc tout conteneur qui la porte vient
-      # de nous — y compris ceux de la CIBLE, que l'apprenant construit depuis
-      # l'archive de configuration, laquelle porte l'étiquette avec elle.
+      # partir, sans quoi le lab n'est plus rejouable. Un projet du même nom qui
+      # appartiendrait à QUELQU'UN D'AUTRE doit au contraire faire échouer le
+      # setup. L'étiquette `dsoxlab.lab` tranche : elle est posée par le
+      # `compose.yaml` de ce lab, et elle voyage avec l'archive de configuration,
+      # donc la stack que l'apprenant relève la porte aussi.
+      # `herbier-reprise` est le projet cible de l'ancienne version du lab.
       ansible.builtin.shell:
         cmd: |
           set -eu
@@ -82,21 +79,24 @@
               exit 1
             fi
             docker rm -f $nos >/dev/null
+          done
+          for nom in {{ projet }} {{ projet }}-reprise; do
             reseaux=$(docker network ls -q --filter "label=com.docker.compose.project=$nom")
             if test -n "$reseaux"; then docker network rm $reseaux >/dev/null 2>&1 || true; fi
             volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$nom")
             if test -n "$volumes"; then docker volume rm -f $volumes >/dev/null 2>&1 || true; fi
+            for v in depot-donnees planches; do
+              docker volume rm -f "${nom}_$v" >/dev/null 2>&1 || true
+            done
           done
+          rm -rf '{{ atelier }}'
       changed_when: false
 
     - name: Créer l'atelier, qui appartient à l'apprenant
-      # IL LUI APPARTIENT. Sans `owner`, l'atelier serait `root:root` et il
-      # faudrait `sudo` pour y écrire une sauvegarde, c'est-à-dire pour rendre
-      # son travail. Le lab mesure la sauvegarde, pas la permission d'écrire.
       ansible.builtin.file:
         path: "{{ item }}"
         state: directory
-        owner: "{{ ansible_user | default('ansible') }}"
+        owner: "{{ apprenant }}"
         mode: "0755"
       loop:
         - "{{ atelier }}"
@@ -104,46 +104,49 @@
         - "{{ source }}/vitrine"
         - "{{ source }}/secrets"
 
-    - name: Le répertoire des sauvegardes, en 0700
-      # 0700 comme le `mkdir -m 700 -p ~/sauv` de la leçon : une sauvegarde de
-      # base porte toutes les données, et un répertoire lisible par tous en
-      # ferait une fuite.
+    - name: Les répertoires de sauvegarde, en 0700
+      # 0700 comme le `mkdir -m 700` de la leçon : une sauvegarde de base porte
+      # toutes les données.
       ansible.builtin.file:
-        path: "{{ sauvegardes }}"
+        path: "{{ item }}"
         state: directory
-        owner: "{{ ansible_user | default('ansible') }}"
+        owner: "{{ apprenant }}"
         mode: "0700"
+      loop:
+        - "{{ nuit }}"
+        - "{{ sauvegardes }}"
 
     - name: Tirer au sort ce que seul ce passage connaît
       ansible.builtin.set_fact:
         # `set_fact` et non `vars` : un `lookup('password')` dans `vars` est
         # RÉÉVALUÉ à chaque usage, donc la valeur consignée ne serait pas celle
-        # qui a été écrite. Le défaut a déjà coûté une campagne sur un autre lab.
+        # qui a été écrite.
         mdp_base: "{{ lookup('ansible.builtin.password', '/dev/null', length=28, chars=['ascii_letters', 'digits']) }}"
         jeton_specimen: "{{ lookup('ansible.builtin.password', '/dev/null', length=20, chars=['ascii_letters', 'digits']) }}"
+        jeton_mardi: "{{ lookup('ansible.builtin.password', '/dev/null', length=20, chars=['ascii_letters', 'digits']) }}"
         jeton_planche: "{{ lookup('ansible.builtin.password', '/dev/null', length=20, chars=['ascii_letters', 'digits']) }}"
 
     - name: Déposer le secret de la base
       ansible.builtin.copy:
         dest: "{{ source }}/secrets/depot_motdepasse.txt"
         content: "{{ mdp_base }}"
-        owner: "{{ ansible_user | default('ansible') }}"
+        owner: "{{ apprenant }}"
         mode: "0600"
 
-    - name: Déposer le .env, en 0600 comme la leçon le montre
+    - name: Déposer le .env
       ansible.builtin.copy:
         dest: "{{ source }}/.env"
-        owner: "{{ ansible_user | default('ansible') }}"
+        owner: "{{ apprenant }}"
         mode: "0600"
         content: |
           DEPOT_UTILISATEUR=conservateur
           DEPOT_NOM=herbier
-          VITRINE_PORT={{ port_source }}
+          VITRINE_PORT={{ port }}
 
     - name: Déposer la configuration de la vitrine
       ansible.builtin.copy:
         dest: "{{ source }}/vitrine/vitrine.conf"
-        owner: "{{ ansible_user | default('ansible') }}"
+        owner: "{{ apprenant }}"
         mode: "0644"
         content: |
           server {
@@ -152,15 +155,13 @@
             autoindex on;
           }
 
-    - name: Déposer le compose.yaml de la source
-      # LE NOM DU PROJET EST DÉCLARÉ DANS LE FICHIER, par `name:`. Sans lui,
-      # Compose le déduit du répertoire, et un apprenant qui restaure depuis
-      # l'archive de configuration dans un autre répertoire obtiendrait un
-      # troisième projet sans s'en apercevoir. Le déclarer rend la cible
-      # explicite : elle change ce nom, et elle sait qu'elle le change.
+    - name: Déposer le compose.yaml de l'herbier
+      # LE NOM DU PROJET EST DÉCLARÉ DANS LE FICHIER, par `name:`. La stack
+      # relevée depuis l'archive s'appelle donc `herbier` quel que soit le
+      # répertoire où l'apprenant l'extrait.
       ansible.builtin.copy:
         dest: "{{ source }}/compose.yaml"
-        owner: "{{ ansible_user | default('ansible') }}"
+        owner: "{{ apprenant }}"
         mode: "0644"
         content: |
           name: {{ projet }}
@@ -168,11 +169,6 @@
           services:
             depot:
               image: {{ image_base }}
-              # L ETIQUETTE DIT A QUI APPARTIENT CE CONTENEUR, et elle voyage
-              # avec l archive de configuration : la cible que l apprenant
-              # reconstruit la porte donc aussi. C est ce qui permet au setup de
-              # distinguer ses propres restes du travail de quelqu un d autre,
-              # et au cleanup de ne retirer que ce qui est a lui.
               labels:
                 dsoxlab.lab: compose-sauver-et-restaurer
               environment:
@@ -184,13 +180,8 @@
               volumes:
                 - depot-donnees:/var/lib/postgresql
               healthcheck:
-                # `$$POSTGRES_USER` et non `$${DEPOT_UTILISATEUR}` : `$$`
-                # échappe le `$` pour Compose, donc le conteneur reçoit la
-                # variable telle quelle et l'étend lui-même. Or son
-                # environnement porte `POSTGRES_USER`, pas `DEPOT_UTILISATEUR`,
-                # qui ne vit que dans le `.env` de l'hôte. Avec le mauvais nom
-                # la sonde interrogeait un utilisateur vide, et `up -d --wait`
-                # attendait en vain.
+                # `$$POSTGRES_USER` : le conteneur étend lui-même la variable,
+                # et son environnement porte POSTGRES_USER, pas DEPOT_UTILISATEUR.
                 test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
                 interval: 3s
                 timeout: 3s
@@ -217,19 +208,39 @@
             depot-donnees: {}
             planches: {}
 
-    - name: Lever la stack source et attendre qu'elle soit prête
+    - name: Noter les images que ce lab va tirer
+      # Le lab ne rend que ce qu'il a tiré : une ligne par image absente au
+      # départ. Jamais effacée ici : un setup rejoué sans nettoyage trouverait
+      # les images et oublierait qu'elles viennent du lab.
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          touch '/var/tmp/dsoxlab-compose-sauver-et-restaurer.socle-a-rendre'
+          for img in '{{ image_base }}' '{{ image_vitrine }}' '{{ image_alpine }}'; do
+            if ! docker image inspect "$img" >/dev/null 2>&1 \
+               && ! grep -qxF "$img" '/var/tmp/dsoxlab-compose-sauver-et-restaurer.socle-a-rendre'; then
+              echo "$img" >> '/var/tmp/dsoxlab-compose-sauver-et-restaurer.socle-a-rendre'
+            fi
+          done
+      changed_when: false
+
+    - name: Lever l'herbier
       ansible.builtin.shell:
         cmd: |
           set -eu
           cd {{ source }}
-          docker compose up -d --wait
+          docker compose up -d --wait --quiet-pull
       changed_when: true
 
-    - name: Poser les données de la base, dont la valeur témoin
-      # LES PLANCHES SONT ÉCRITES DANS LE VOLUME par un conteneur alpine, et non
-      # par un montage d'hôte : un volume nommé est ce que la leçon archive, et
-      # un bind mount se sauvegarderait tout seul, ce qui priverait le lab de son
-      # sujet.
+    - name: Poser la base, son rôle de lecture et les planches
+      # Le rôle `lecteur` appartient au SERVEUR, pas à la base : `pg_dump` ne
+      # l'emporte pas (exercice 5 du cours). Il est donc sauvegardé à part, et
+      # son droit sur `specimens` ne revient que si le rôle existe AVANT la
+      # restauration du dump.
+      #
+      # Les planches sont écrites DANS le volume par un conteneur alpine : un
+      # volume nommé est ce que la leçon archive. `.inventaire` est un fichier
+      # caché, que `tar cz *` oublierait (exercice 2 du cours).
       ansible.builtin.shell:
         cmd: |
           set -eu
@@ -247,94 +258,161 @@
                 ('Drosera rotundifolia',    '1903-08-30', 'public-2'),
                 ('Gentiana lutea',          '1911-07-04', 'public-3'),
                 ('Pinguicula vulgaris',     '1921-05-19', '{{ jeton_specimen }}');
+              create role lecteur nologin;
+              grant select on specimens to lecteur;
             "
-      changed_when: true
-
-    - name: Poser les planches dans le volume de fichiers
-      ansible.builtin.shell:
-        cmd: |
-          set -eu
           docker run --rm -v {{ projet }}_planches:/dst '{{ image_alpine }}' \
             sh -c "printf 'planche 1, scolopendre\n' > /dst/planche-01.txt; \
                    printf 'planche 2, rossolis\n'    > /dst/planche-02.txt; \
-                   printf 'planche 3, temoin {{ jeton_planche }}\n' > /dst/planche-03.txt"
+                   printf 'planche 3, temoin {{ jeton_planche }}\n' > /dst/planche-03.txt; \
+                   printf '01 02 03\n' > /dst/.inventaire"
       changed_when: true
 
-    - name: Relever les empreintes de la SOURCE, qui font foi
-      # C'EST LA SEULE MESURE QUI PROUVE LA RESTAURATION. Compter les lignes ne
-      # suffit pas : une table remplie de mauvaises valeurs a le bon compte. On
-      # relève donc un md5 du contenu AGRÉGÉ et ORDONNÉ, et un sha256 de chaque
-      # planche servie. Les deux sont pris sur la source, avant tout travail.
+    - name: Prendre les sauvegardes de lundi, et relever ce qu'elles valent
+      # `< /dev/null` sur chaque `exec` qui ne lit rien : sans lui, `docker
+      # compose exec` avale la suite du script depuis son entrée standard.
       ansible.builtin.shell:
+        executable: /bin/bash
         cmd: |
-          set -eu
+          set -eu -o pipefail
           cd {{ source }}
-          # `< /dev/null` sur chaque `exec` : sans lui, `docker compose exec`
-          # avale la suite du script depuis son entrée standard, et les lignes
-          # qui suivent ne s'exécutent jamais. C'est un des pièges que la leçon
-          # enseigne, et il mord ici aussi.
-          empreinte_base=$(docker compose exec -T depot \
-            psql -Atq -U conservateur -d herbier < /dev/null -c \
-            "select count(*)||' lignes, md5 '||md5(string_agg(nom||'|'||recolte||'|'||jeton, '|' order by id)) from specimens")
+          docker compose exec -T depot pg_dumpall -U conservateur --roles-only \
+            < /dev/null > {{ nuit }}/roles.sql
+          docker compose exec -T depot pg_dump -U conservateur -Fc herbier \
+            < /dev/null > {{ nuit }}/base-lundi.dump
+          docker run --rm -v {{ projet }}_planches:/v:ro '{{ image_alpine }}' \
+            tar cz -C /v . > {{ nuit }}/planches.tar.gz
+          tar czf {{ nuit }}/config.tar.gz -C {{ atelier }} herbier
+      changed_when: true
+
+    - name: Prendre la sauvegarde de mardi, que le disque plein a coupée
+      # Une ligne de plus dans la base, puis un dump dont on retire la fin. Le
+      # setup EXIGE que `--list` l'accepte et que la relecture entière le
+      # refuse : c'est le piège annoncé, et il ne doit pas disparaître en
+      # silence si une version de PostgreSQL range son fichier autrement.
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -eu -o pipefail
+          cd {{ source }}
+          docker compose exec -T depot psql -v ON_ERROR_STOP=1 -U conservateur -d herbier \
+            < /dev/null -c "insert into specimens (nom, recolte, jeton) values
+              ('Saxifraga oppositifolia', '1934-07-21', '{{ jeton_mardi }}')"
+          entier=$(mktemp)
+          docker compose exec -T depot pg_dump -U conservateur -Fc herbier < /dev/null > "$entier"
+          taille=$(stat -c %s "$entier")
+          head -c $((taille - 48)) "$entier" > {{ nuit }}/base-mardi.dump
+          rm -f "$entier"
+          docker compose exec -T depot pg_restore --list \
+            < {{ nuit }}/base-mardi.dump > /dev/null
+          if docker compose exec -T depot pg_restore -f /dev/null \
+               < {{ nuit }}/base-mardi.dump > /dev/null 2>&1; then
+            echo "le dump de mardi se relit en entier : le piege n est plus pose" >&2
+            exit 1
+          fi
+      changed_when: true
+
+    - name: Relever les empreintes, qui font foi
+      # Une empreinte de la base RESTAURÉE depuis le dump de lundi, et non de la
+      # base vivante, qui porte déjà la ligne de mardi. On la calcule dans un
+      # serveur jetable : c'est ce que l'apprenant doit obtenir.
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -eu -o pipefail
+          cd {{ source }}
+          REQ="select count(*)||' lignes, md5 '||md5(string_agg(nom||'|'||recolte||'|'||jeton, '|' order by id)) from specimens"
+          docker rm -f dsoxlab-herbier-mesure >/dev/null 2>&1 || true
+          docker run -d --name dsoxlab-herbier-mesure -e POSTGRES_PASSWORD=mesure \
+            -e POSTGRES_DB=herbier '{{ image_base }}' >/dev/null
+          for i in $(seq 1 60); do
+            if docker exec dsoxlab-herbier-mesure psql -U postgres -h 127.0.0.1 -d herbier \
+                 -c 'select 1' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec -i dsoxlab-herbier-mesure pg_restore -U postgres -d herbier --no-owner \
+            < {{ nuit }}/base-lundi.dump > /dev/null 2>&1 || true
+          empreinte_base=$(docker exec dsoxlab-herbier-mesure psql -Atq -U postgres -d herbier \
+            < /dev/null -c "$REQ")
+          docker rm -f -v dsoxlab-herbier-mesure >/dev/null
           planches=$(docker run --rm -v {{ projet }}_planches:/src:ro '{{ image_alpine }}' \
-            sh -c 'cd /src && sha256sum * | sort')
-          python3 - "$empreinte_base" "$planches" <<'PY'
+            sh -c 'cd /src && find . -type f | sort | xargs sha256sum')
+          lundi=$(sha256sum {{ nuit }}/base-lundi.dump | cut -d' ' -f1)
+          mardi=$(sha256sum {{ nuit }}/base-mardi.dump | cut -d' ' -f1)
+          python3 - "$empreinte_base" "$planches" "$lundi" "$mardi" <<'PY'
           import json, sys
           from pathlib import Path
           Path("{{ etat }}").write_text(json.dumps({
               "empreinte_base": sys.argv[1].strip(),
               "empreinte_planches": sys.argv[2].strip(),
+              "sha256_dumps_fournis": [sys.argv[3], sys.argv[4]],
               "jeton_specimen": "{{ jeton_specimen }}",
+              "jeton_mardi": "{{ jeton_mardi }}",
               "jeton_planche": "{{ jeton_planche }}",
-              "projet_source": "{{ projet }}",
-              "projet_cible": "{{ projet }}-reprise",
-              "port_source": {{ port_source }},
+              "projet": "{{ projet }}",
+              "port": {{ port }},
           }, indent=1))
           PY
           chmod 0600 '{{ etat }}'
+          case "$empreinte_base" in
+            "4 lignes, md5 "?*) ;;
+            *) echo "empreinte de lundi inattendue : $empreinte_base" >&2; exit 1 ;;
+          esac
+      changed_when: true
+
+    - name: Perdre l'herbier
+      # La stack, ses volumes et son répertoire disparaissent. Il ne reste que
+      # les sauvegardes de nuit.
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          cd {{ source }}
+          docker compose down -v --remove-orphans
+          cd /
+          rm -rf '{{ source }}'
+      changed_when: true
+
+    - name: Dater les sauvegardes et les rendre à l'apprenant
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          cd {{ nuit }}
+          touch -d '2 days ago 02:00' roles.sql base-lundi.dump planches.tar.gz config.tar.gz
+          touch -d 'yesterday 02:00' base-mardi.dump
+          chown {{ apprenant }}: roles.sql base-lundi.dump base-mardi.dump planches.tar.gz config.tar.gz
+          chmod 0600 roles.sql base-lundi.dump base-mardi.dump planches.tar.gz config.tar.gz
       changed_when: true
 
     - name: Déposer l'énoncé sur la machine
       ansible.builtin.copy:
         dest: "{{ atelier }}/MISSION.md"
-        owner: "{{ ansible_user | default('ansible') }}"
+        owner: "{{ apprenant }}"
         mode: "0644"
         content: |
-          # Sauvegarder l herbier, et le remettre en service ailleurs
+          # Remettre l herbier en service depuis ses sauvegardes de nuit
 
-          La stack `{{ projet }}` tourne dans `{{ source }}` et sert ses planches
-          sur `http://127.0.0.1:{{ port_source }}/`. Sa base contient la table
-          `specimens`.
+          La machine qui portait la stack `{{ projet }}` est perdue. Il reste les
+          sauvegardes de nuit, dans `{{ nuit }}`. Le disque des sauvegardes s est
+          rempli une nuit cette semaine.
 
-          Le conservatoire change de salle. Vous devez pouvoir remonter cet
-          herbier A COTE de l existant, a l identique, et le prouver.
+          ## Ce que contiennent les sauvegardes
+
+          - `base-lundi.dump`, `base-mardi.dump` : la base `herbier`, au format
+            personnalise de `pg_dump -Fc`. Les roles du serveur n y sont pas.
+          - `roles.sql` : les roles du serveur, en SQL texte
+            (`pg_dumpall --roles-only`).
+          - `planches.tar.gz` : le contenu du volume `planches`, archive depuis
+            sa racine (`tar cz -C <volume> .`).
+          - `config.tar.gz` : le dossier `herbier/` (`compose.yaml`, `.env`,
+            `vitrine/`, `secrets/`), archive depuis `{{ atelier }}`.
 
           ## Ce qui est demande
 
-          1. SAUVEGARDER, dans `{{ sauvegardes }}` :
-             - la base, par une sauvegarde LOGIQUE ;
-             - le volume des planches ;
-             - la configuration, de quoi reconstruire la stack.
-
-          2. RESTAURER dans un projet NEUF nomme `{{ projet }}-reprise`, qui
-             tourne EN MEME TEMPS que la source. Les deux ne peuvent pas publier
-             le meme port : la cible prendra le sien.
-
-          3. PROUVER que la cible sert les memes donnees que la source : les
-             memes lignes dans `specimens`, et les memes planches.
-
-          ## Ce qui est interdit
-
-          Toucher a la source. Elle doit tourner et servir comme avant : on ne
-          casse pas ce qu on est venu sauvegarder.
-
-          ## Le controle decisif
-
-          LES DONNEES SERVIES PAR LA CIBLE DOIVENT EGALER CELLES DE LA SOURCE.
-          C est le controle pour lequel ce lab existe : une restauration qui
-          rend des donnees fausses est pire qu une restauration qui echoue,
-          parce que personne ne s en apercoit.
-
-          Une sauvegarde de base prise en COPIANT le volume pendant que la base
-          tourne n est pas une sauvegarde. Le controle le verifie.
+          1. Relever la stack `{{ projet }}` depuis sa configuration. Elle sert
+             ses planches sur `http://127.0.0.1:{{ port }}/`.
+          2. Lui rendre la base de la derniere sauvegarde COMPLETE, avec le
+             droit de lecture du role `lecteur` sur `specimens`.
+          3. Lui rendre toutes ses planches.
+          4. Sauvegarder la reprise dans `{{ sauvegardes }}`, au format
+             `pg_dump -Fc`, et s assurer que ce fichier se relit en entier.
       changed_when: false

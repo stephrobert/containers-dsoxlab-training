@@ -19,8 +19,8 @@ Lancez le lab :
 dsoxlab run compose-retour-arriere
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 La fonction `fabrique` construit une version sous une étiquette, `version` lit
 celle qui tourne. **Gardez le même terminal jusqu'au nettoyage** : les
 variables n'existent que dans lui.
@@ -93,8 +93,11 @@ pull access denied for essai-appli
 2
 ```
 
-L'étiquette déplacée, plus rien ne retenait la version 1 une fois son conteneur
-remplacé. Compose la cherche alors dans un registry, où elle n'a jamais été
+L'étiquette déplacée, plus rien ne retient la version 1. Avec le magasin
+d'images containerd, celui d'un Docker 29 neuf, elle ne reste même pas en
+image orpheline : `docker image ls --filter dangling=true` ne la montre pas, et
+`docker image inspect` ne la trouve plus dès que l'étiquette a bougé, même si
+un conteneur tourne encore dessus. Compose la cherche alors dans un registry, où elle n'a jamais été
 publiée. Le service, lui, continue sur la version 2 : l'échec n'a rien cassé,
 mais il n'y a pas de retour.
 
@@ -119,7 +122,8 @@ essai-appli:stable
 essai-appli:3.0
 ```
 
-Chaque version garde son nom, donc son image : le retour marche. `config
+Chaque version a son nom, et le retour marche. Mais une étiquette se réécrit,
+comme `stable` à l'exercice 1 : seul le digest garantit l'image. `config
 --images` montre ce que Compose déploierait. Sans la variable, c'est encore
 `stable` : écrivez la version dans un fichier, sinon le prochain `up -d`
 l'oubliera.

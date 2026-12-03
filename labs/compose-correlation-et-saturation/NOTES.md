@@ -31,8 +31,9 @@ distinguent le calcul du démarrage; le CPU worker doit dépasser deux fois
 celui de la passerelle. Ce sont des budgets de test, pas des pourcentages
 de performance inventés pour la formation.
 
-Ancre source : guide local `orchestrateurs/docker-compose.mdx`,
-`Configuration avancée`. L'explication humaine reste évaluée séparément.
+Leçon hôte : `journaux-et-saturation.mdx`. Une grille de revue facultative,
+pour un formateur, est dans `challenge/review.fr.md` : aucun test ne la lit, et
+l'énoncé ne demande aucun livrable écrit.
 
 ## Validation auteur
 

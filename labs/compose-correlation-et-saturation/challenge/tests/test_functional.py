@@ -164,7 +164,7 @@ def test_les_quotas_cpu_sont_durs_et_differencies(releve):
         plafonds[role] = int(faits["quota"]) / faits["period"]
     assert plafonds == {"gateway": 1.0, "worker": 0.25}, message(
         en=f"Measured ceilings are {plafonds}, expected one CPU for the gateway "
-           "and a quarter CPU for the calculator: the calculator is the component "
+           "and a quarter CPU for the worker: the worker is the component "
            "to isolate, and the gateway must stay able to answer.",
         fr=f"Les plafonds mesurés valent {plafonds} au lieu d'un CPU pour la "
            "passerelle et un quart de CPU pour le calculateur : c'est le "
@@ -255,7 +255,7 @@ def test_la_saturation_est_attribuee_au_calculateur(releve):
     plancher = releve["count"] * 100000
 
     assert worker["usage_usec"] >= plancher, message(
-        en=f"The calculator consumed {worker['usage_usec']} us of CPU, below the "
+        en=f"The worker consumed {worker['usage_usec']} us of CPU, below the "
            f"{plancher} us the bounded load implies: it is not doing the work, so "
            "there is nothing to attribute.",
         fr=f"Le calculateur a consommé {worker['usage_usec']} us de CPU, sous les "
@@ -263,7 +263,7 @@ def test_la_saturation_est_attribuee_au_calculateur(releve):
            "travail, donc il n'y a rien à attribuer.",
     )
     assert worker["nr_throttled"] > 0 and worker["throttled_usec"] > 0, message(
-        en=f"The calculator was never throttled (nr_throttled="
+        en=f"The worker was never throttled (nr_throttled="
            f"{worker['nr_throttled']}, throttled_usec={worker['throttled_usec']}). "
            "Slowness is not a diagnosis: the cgroup counter is what names the "
            "quota as the cause.",
@@ -273,9 +273,9 @@ def test_la_saturation_est_attribuee_au_calculateur(releve):
            "désigne le quota comme cause.",
     )
     assert worker["usage_usec"] > gateway["usage_usec"] * 2, message(
-        en=f"The calculator used {worker['usage_usec']} us against the gateway's "
+        en=f"The worker used {worker['usage_usec']} us against the gateway's "
            f"{gateway['usage_usec']} us: the load is not attributable to the "
-           "calculator, so throttling it would not relieve anything.",
+           "worker, so throttling it would not relieve anything.",
         fr=f"Le calculateur a utilisé {worker['usage_usec']} us contre "
            f"{gateway['usage_usec']} us pour la passerelle : la charge n'est pas "
            "attribuable au calculateur, donc l'étrangler ne soulagerait rien.",
@@ -304,7 +304,7 @@ def test_les_en_tetes_sensibles_ne_sortent_jamais_des_journaux(releve, variante)
 
     assert _journaux_non_surs(variante), message(
         en="A deliberately unsafe variant of your own stack, with the "
-           "calculator's logs left verbose, passed this very check. Not your "
+           "worker's logs left verbose, passed this very check. Not your "
            "fault: the check cannot refuse, and a check that cannot refuse "
            "measures nothing. Report it.",
         fr="Une variante volontairement dangereuse de votre propre stack, dont les "

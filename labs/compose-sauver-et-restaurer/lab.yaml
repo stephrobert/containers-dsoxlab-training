@@ -9,17 +9,18 @@
 # un second hôte : la leçon ne dit rien de tout cela. Un lab qui exige ce que la
 # leçon n'a pas introduit ne mesure plus l'apprentissage, il mesure la débrouille.
 #
-# Ce que la leçon enseigne, et donc tout ce que ce lab demande : une sauvegarde
-# LOGIQUE de la base par `pg_dump -Fc`, une archive du volume de fichiers par un
-# conteneur alpine et `tar`, une archive de la configuration, puis une
-# restauration sur une CIBLE VIERGE dans l'ordre `create`, fichiers, `up -d
-# --wait`, `pg_restore`.
+# Ce que la leçon et son cours enseignent, et donc tout ce que ce lab demande :
+# relire un dump `pg_dump -Fc` en entier avant de s'y fier, restaurer un volume
+# depuis son archive, rendre les rôles qu'un dump n'emporte pas, relever la
+# stack dans l'ordre `create`, fichiers, `up -d --wait`, `pg_restore`, puis
+# sauvegarder la reprise.
 id: compose-sauver-et-restaurer               # REQUIS
-title: "Back up a Compose stack, and restore it elsewhere"
+title: "Bring a Compose stack back from its nightly backups"
 level: c4                                     # REQUIS
 description: >-
-  Back up a running Compose stack, database and served files alike, then restore
-  it into a fresh project and prove the data served is the data that was saved.
+  A Compose stack is lost. From its nightly backups, pick the dump that reads in
+  full, bring the stack back with its roles, files and configuration, then back
+  up the restored stack.
 skills:                                       # REQUIS, non vide
   - compose-sauvegarde
   - compose-restauration

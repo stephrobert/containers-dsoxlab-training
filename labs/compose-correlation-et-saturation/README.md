@@ -19,8 +19,8 @@ Start the lab:
 dsoxlab run compose-correlation-et-saturation
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. Write a service that
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. Write a service that
 talks in three places, and another one whose log is bounded. **Keep the same
 terminal until the cleanup**: the variables only exist in it.
 

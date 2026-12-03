@@ -19,8 +19,8 @@ Lancez le lab :
 dsoxlab run compose-tache-de-migration
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 La variable `CODE_UN` choisira le code de sortie de la première tâche. **Gardez
 le même terminal jusqu'au nettoyage** : les variables n'existent que dans lui.
 
@@ -106,8 +106,10 @@ deux
 appli: inchangee
 ```
 
-Les deux tâches ont tourné une seconde fois, et `appli` n'a pas bougé. Une
-migration doit donc supporter d'être rejouée à chaque déploiement.
+Les deux tâches ont tourné une seconde fois, et `appli` n'a pas bougé. Ce que
+la leçon ne montrait pas : une tâche qui n'est pas faite pour être rejouée, ici
+un simple ajout au fichier, écrit une seconde fois. Une migration doit donc
+supporter d'être rejouée à chaque déploiement.
 
 ## 🕳️ Exercice 3 : un échec contourné
 
@@ -186,6 +188,7 @@ EOF
 MILIEU=false docker compose -f partiel.yaml run --rm directe > /dev/null 2>&1; echo "directe: $?"
 MILIEU=false docker compose -f partiel.yaml run --rm sure > /dev/null 2>&1; echo "sure: $?"
 docker compose -f partiel.yaml run --rm sure ls /resultat
+docker compose -f partiel.yaml run --rm sure cat /resultat/direct
 docker compose -f partiel.yaml run --rm sure
 docker compose -f partiel.yaml run --rm sure cat /resultat/sur
 docker compose -f partiel.yaml down -v
@@ -197,17 +200,24 @@ sure: 1
 direct
 sur.tmp
 a
+a
 b
 ```
 
-Les deux tâches échouent, mais la première laisse un fichier `direct` incomplet
+Les deux tâches échouent, mais la première laisse un fichier `direct` incomplet,
+réduit à `a`,
 que l'application prendrait pour bon. La seconde travaille à côté et renomme à
 la fin : le résultat existe en entier ou pas du tout. Une base de données offre
 la même garantie avec une transaction.
 
 ## 🧹 Nettoyage
 
+Les deux `down` retirent ce qu'un exercice sauté aurait laissé. Ils ne font rien
+si tout est déjà arrêté.
+
 ```bash
+docker compose down -v --remove-orphans
+docker compose -f partiel.yaml down -v --remove-orphans
 cd ~
 unset CODE_UN
 rm -r ~/essai-taches
@@ -235,11 +245,11 @@ dsoxlab check compose-tache-de-migration
 ```text
 ╭─ Résultat : compose-tache-de-migration ─╮
 │  0 / 100 pts                            │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests        │
+│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests        │
 ╰─────────────────────────────────────────╯
 ```
 
-0 sur 3 : c'est le résultat attendu. Le challenge est prêt.
+0 sur 5 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 

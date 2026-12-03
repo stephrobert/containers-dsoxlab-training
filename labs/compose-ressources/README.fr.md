@@ -1,4 +1,4 @@
-# Faire appliquer les budgets Compose par le moteur
+# Brider un traitement de nuit sans étouffer le guichet avec les budgets Compose
 
 La leçon pose trois limites et lit ce que le noyau applique. Ce cours ajoute
 cinq situations : une réservation qui ne limite rien, deux écritures qui se
@@ -19,8 +19,8 @@ Lancez le lab :
 dsoxlab run compose-ressources
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` fait taire
-l'avancement de Compose : seuls les avertissements et les erreurs s'affichent.
+Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
+barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
 La fonction `noyau` affiche des réglages du cgroup, lus dans le conteneur.
 **Gardez le même terminal jusqu'au nettoyage** : les variables n'existent que
 dans lui.
@@ -70,6 +70,11 @@ cpu.max = max 100000
 `memory.max` et `cpu.max` valent `max` : rien n'est plafonné. La réservation
 protège 24 Mio quand la mémoire manque, et le poids départage les conteneurs
 quand le processeur est saturé. Seul, ce service peut tout prendre.
+
+Pourquoi 35 et pas 256 ? `cpu_shares` suit l'échelle de Docker, où 1024 est la
+valeur par défaut. `cpu.weight` suit celle du cgroup v2, de 1 à 10 000, où 100
+est la valeur par défaut. Le runtime convertit l'une vers l'autre : sur ce
+Docker, 1024 donne 100, 256 donne 35 et 2048 donne 174.
 
 ## ⚔️ Exercice 2 : deux écritures qui se contredisent
 
@@ -221,16 +226,16 @@ dsoxlab check compose-ressources
 ```text
 ╭── Résultat : compose-ressources ──╮
 │  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests  │
+│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
 ╰───────────────────────────────────╯
 ```
 
-0 sur 3 : c'est le résultat attendu. Le challenge est prêt.
+0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : trois budgets à poser, et à retrouver dans le noyau
-après une recréation.
+À vous, seul cette fois : deux services aux besoins opposés, un budget pour
+chacun, et des limites à retrouver dans le noyau après une recréation.
 
 ```bash
 dsoxlab run compose-ressources

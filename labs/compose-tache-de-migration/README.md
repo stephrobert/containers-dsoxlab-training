@@ -18,8 +18,8 @@ Start the lab:
 dsoxlab run compose-tache-de-migration
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable silences
-Compose's progress: only warnings and errors are printed. The `CODE_UN`
+You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
+Compose's progress bar: only warnings and errors are printed. The `CODE_UN`
 variable will choose the exit code of the first task. **Keep the same terminal
 until the cleanup**: the variables only exist in it.
 
@@ -105,8 +105,10 @@ deux
 appli: inchangee
 ```
 
-Both tasks ran a second time, and `appli` did not move. A migration must
-therefore tolerate being replayed at each deployment.
+Both tasks ran a second time, and `appli` did not move. What the lesson did
+not show: a task that is not meant to be replayed, here a plain append to the
+file, writes a second time. A migration must therefore tolerate being
+replayed at each deployment.
 
 ## 🕳️ Exercise 3: a bypassed failure
 
@@ -184,6 +186,7 @@ EOF
 MILIEU=false docker compose -f partiel.yaml run --rm directe > /dev/null 2>&1; echo "directe: $?"
 MILIEU=false docker compose -f partiel.yaml run --rm sure > /dev/null 2>&1; echo "sure: $?"
 docker compose -f partiel.yaml run --rm sure ls /resultat
+docker compose -f partiel.yaml run --rm sure cat /resultat/direct
 docker compose -f partiel.yaml run --rm sure
 docker compose -f partiel.yaml run --rm sure cat /resultat/sur
 docker compose -f partiel.yaml down -v
@@ -195,17 +198,24 @@ sure: 1
 direct
 sur.tmp
 a
+a
 b
 ```
 
-Both tasks fail, but the first one leaves an incomplete `direct` file the
+Both tasks fail, but the first one leaves an incomplete `direct` file, reduced
+to `a`, the
 application would take as good. The second works aside and renames at the end:
 the result exists in full or not at all. A database gives the same guarantee
 with a transaction.
 
 ## 🧹 Cleanup
 
+The two `down` commands remove what a skipped exercise would have left. They do
+nothing if everything is already stopped.
+
 ```bash
+docker compose down -v --remove-orphans
+docker compose -f partiel.yaml down -v --remove-orphans
 cd ~
 unset CODE_UN
 rm -r ~/essai-taches
@@ -232,11 +242,11 @@ dsoxlab check compose-tache-de-migration
 ```text
 ╭─ Result: compose-tache-de-migration ─╮
 │  0 / 100 pts                         │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests     │
+│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests     │
 ╰──────────────────────────────────────╯
 ```
 
-0 out of 3: that is the expected result. The challenge is ready.
+0 out of 5: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 
