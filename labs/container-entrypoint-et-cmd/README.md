@@ -1,219 +1,159 @@
-# ENTRYPOINT and CMD: which one do your arguments replace?
+# ENTRYPOINT and CMD: what do your arguments replace?
 
-The lesson shows what your arguments replace. This course shows how an image
-declares its command, and what follows: two ways of writing that do not run
-alike, an argument cut into pieces, a child image that loses its command, an
-entry script that forgets to step aside, and a command added afterwards.
+Two lines of a `Dockerfile` decide what a container runs. You will build two small
+images and see the difference.
 
-You work in `~/essai-commande`, on `essai-*` images. The challenge uses
-`img-cmd:1.0` and `img-entrypoint:1.0`: do not run them during the course.
-
-Related page: [Run a Docker container and choose what it runs](https://www.stephane-robert.info/en/docs/docker/run-a-container/).
+Related page (French): [Run a container and choose what it executes](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/cli/).
 
 ## 🔧 Before you start
-
-Start the lab:
 
 ```bash
 dsoxlab run container-entrypoint-et-cmd
 ```
 
-You are connected to `docker.lab`, where the engine runs. `bati` builds an
-image from instructions; `voit` shows what it declares. **Keep the same
-terminal until the cleanup**: the variables only exist in it.
+You are connected to `docker.lab`. During the course, leave `img-cmd` and `img-entrypoint` alone: that is for the challenge.
+
+Outputs come from Docker 29.9.2 on Debian 13, on 8 December 2026. Your IDs, dates
+and durations will differ.
+
+## 📁 Prepare a folder
 
 ```bash
-mkdir -p ~/essai-commande && cd ~/essai-commande
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-bati() { printf 'ARG IMAGE\nFROM %s\n%s\n' "${3:-\$IMAGE}" "$2" | docker build -q --build-arg IMAGE="$IMAGE" -t "essai-$1" -f - . > /dev/null 2>&1; }
-voit() { docker image inspect essai-$1 --format 'entree={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}}'; }
+mkdir ~/essai-commande
+cd ~/essai-commande
+```
+
+## 🧾 1. An image with `CMD`
+
+A `Dockerfile` is the recipe of an image. `CMD` says what to run by default.
+
+```bash
+nano Dockerfile
+```
+
+Paste these lines, save with `Ctrl+O` then `Enter`, quit with `Ctrl+X`:
+
+```text
+FROM alpine:3.24
+CMD ["echo", "bonjour"]
+```
+
+Build the image: `-t` names it, the dot means the current folder.
+
+```bash
+docker build -t essai-cmd .
+docker run --rm essai-cmd
 ```
 
 ```text
-29.9.2
+bonjour
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
-
-## ✍️ Exercise 1: two ways of writing
-
-Declare the same command as a list, then as a sentence:
+`--rm` removes the container as soon as it ends. Now add a word after the image name:
 
 ```bash
-bati liste 'ENV QUI=monde
-CMD ["echo", "bonjour $QUI"]'
-bati phrase 'ENV QUI=monde
-CMD echo "bonjour $QUI"'
-voit liste; docker run --rm essai-liste
-voit phrase; docker run --rm essai-phrase
+docker run --rm essai-cmd date
 ```
 
 ```text
-entree=null cmd=["echo","bonjour $QUI"]
-bonjour $QUI
-entree=null cmd=["/bin/sh","-c","echo \"bonjour $QUI\""]
-bonjour monde
+Tue Dec  8 20:04:45 UTC 2026
 ```
 
-The sentence goes through a shell, which replaces the variable; the list is
-executed as is. Use the list by default, and the sentence only when a shell is
-needed.
-
-## ✂️ Exercise 2: a cut argument
-
-Pass a sentence to a program that counts its arguments, with and without
-quotes, then make a mistake in the list:
+`date` **replaced** the whole `CMD`. What you write there is a command:
 
 ```bash
-cat > compte.sh <<'EOF'
-#!/bin/sh
-echo "$# argument(s) : $1"
-EOF
-chmod +x compte.sh
-bati compte 'COPY compte.sh /compte
-ENTRYPOINT ["/compte"]'
-docker run --rm essai-compte deux mots
-docker run --rm essai-compte 'deux mots'
-bati simple "CMD ['echo', 'salut']"
-voit simple; docker run --rm essai-simple 2>&1 | head -1
+docker run --rm essai-cmd salut
 ```
 
 ```text
-2 argument(s) : deux
-1 argument(s) : deux mots
-entree=null cmd=["/bin/sh","-c","['echo', 'salut']"]
-/bin/sh: [echo,: not found
+... exec: "salut": executable file not found in $PATH
 ```
 
-Each word is an argument, except within quotes. The list requires **double**
-quotes: with single ones, Docker takes it for a sentence, without a word at
-build time, and the error only arrives at start.
+## 🚪 2. An image with `ENTRYPOINT`
 
-## 👶 Exercise 3: a child image that loses its command
-
-Start from an image that has both, and redefine one then the other:
+Replace the content of the `Dockerfile`:
 
 ```bash
-bati mere 'ENTRYPOINT ["echo", "mere"]
-CMD ["defaut"]'
-bati fille 'ENTRYPOINT ["echo", "fille"]' essai-mere
-bati cadette 'CMD ["autre"]' essai-mere
-voit mere; docker run --rm essai-mere
-voit fille; docker run --rm essai-fille
-voit cadette; docker run --rm essai-cadette
+nano Dockerfile
+```
+
+Paste these lines, save with `Ctrl+O` then `Enter`, quit with `Ctrl+X`:
+
+```text
+FROM alpine:3.24
+ENTRYPOINT ["echo", "message :"]
+CMD ["bonjour"]
+```
+
+```bash
+docker build -t essai-entree .
+docker run --rm essai-entree
 ```
 
 ```text
-entree=["echo","mere"] cmd=["defaut"]
-mere defaut
-entree=["echo","fille"] cmd=null
-fille
-entree=["echo","mere"] cmd=["autre"]
-mere autre
+message : bonjour
 ```
 
-Redefining the entry point erases the inherited command; redefining the command
-keeps the entry point. If you change the entry point of an existing image,
-write its command again too.
-
-## 🚪 Exercise 4: an entry script that steps aside
-
-Write two entry scripts, one that starts the command, one that replaces itself
-with it:
-
 ```bash
-printf '#!/bin/sh\necho preparation\n"$@"\necho suite\n' > lance.sh
-printf '#!/bin/sh\necho preparation\nexec "$@"\necho suite\n' > place.sh
-chmod +x lance.sh place.sh
-for s in lance place; do
-  bati $s "COPY $s.sh /entree
-ENTRYPOINT [\"/entree\"]
-CMD [\"sh\", \"-c\", \"echo je suis le processus \$\$; exit 5\"]"
-  docker run --rm essai-$s; echo "$s : code $?"
-done
+docker run --rm essai-entree salut
 ```
 
 ```text
-preparation
-je suis le processus 7
-suite
-lance : code 0
-preparation
-je suis le processus 1
-place : code 5
+message : salut
 ```
 
-Without `exec`, the command is a child, the script continues and its code
-replaces the command's: the failure is lost. With `exec`, the command becomes
-process 1 and its code comes out.
+The `ENTRYPOINT` stays. Your word replaces only the `CMD` and becomes its argument.
 
-## ➕ Exercise 5: a command added afterwards
+## 🔓 3. Replace the `ENTRYPOINT`
 
-Enter a container that has an entry point, then look at what `create` recorded:
+You need `--entrypoint`, placed **before** the image name:
 
 ```bash
-bati garde 'ENTRYPOINT ["sleep"]
-CMD ["600"]'
-docker run -d --init --name essai-garde essai-garde > /dev/null
-docker exec essai-garde echo 'sans entree'
-docker inspect essai-garde --format '{{.Path}} {{.Args}}'
-docker create --name essai-court essai-garde 5 > /dev/null
-docker inspect essai-court --format '{{.Path}} {{.Args}}'
-docker run --rm essai-garde echo bonjour 2>&1 | grep -o "invalid number 'echo'"
-docker rm -f essai-garde essai-court > /dev/null
+docker run --rm --entrypoint date essai-entree
 ```
 
 ```text
-sans entree
-sleep [600]
-sleep [5]
-invalid number 'echo'
+Tue Dec  8 20:04:47 UTC 2026
 ```
 
-`docker exec` ignores the image's entry point. `inspect` shows the command
-actually retained: look at it when an argument produces a strange error, like
-this `sleep echo bonjour`.
+## 🔎 4. Read what an image declares
+
+```bash
+docker image inspect essai-entree --format '{{.Config.Entrypoint}} {{.Config.Cmd}}'
+```
+
+```text
+[echo message :] [bonjour]
+```
 
 ## 🧹 Cleanup
 
 ```bash
+docker rmi essai-cmd essai-entree
 cd ~
-docker images -q --filter 'reference=essai-*:latest' | sort -u | xargs docker rmi -f > /dev/null
-rm -rf ~/essai-commande
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+rm -r ~/essai-commande
 ```
-
-```text
-0
-```
-
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
-
-```bash
-exit
-dsoxlab reset container-entrypoint-et-cmd
-dsoxlab check container-entrypoint-et-cmd
-```
-
-```text
-╭─ Result: container-entrypoint-et-cmd ─╮
-│  0 / 100 pts                          │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests      │
-╰───────────────────────────────────────╯
-```
-
-0 out of 4: that is the expected result. The challenge is ready.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: two images, four containers, and four effects
-to obtain.
+Your turn: produce four containers, each showing one rule.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge container-entrypoint-et-cmd
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run container-entrypoint-et-cmd
-dsoxlab challenge container-entrypoint-et-cmd
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check container-entrypoint-et-cmd
 ```

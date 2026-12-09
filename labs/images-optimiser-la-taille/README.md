@@ -1,196 +1,169 @@
-# What a layer keeps
+# Find where the megabytes go
 
-The lesson weighs three versions of one image. This course looks for other
-hidden megabytes: a right changed too late, a context that is too wide, a file
-copied twice, the space shared between images, and one size hiding another.
-
-You work in `~/essai-poids`, on `essai-poids` images. The challenge uses
-`/opt/lab-taille`: do not touch it during the course.
+Each instruction adds a layer, and a layer is never erased. Changing or deleting a file later does not free the space.
 
 Related page: [Inspect and shrink a Docker image without breaking it](https://www.stephane-robert.info/en/docs/docker/inspect-and-shrink-an-image/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run images-optimiser-la-taille
 ```
 
-You are connected to `docker.lab`, where the engine runs. Create a 20 MB file.
-The `couches` function weighs the last layers of an image. **Keep the same
-terminal until the cleanup**: the variables only exist in it.
+The lab prepares a project in `/opt/lab-taille/appli`. It belongs to the challenge: **do not touch it during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 📁 1. An image that grows
 
 ```bash
-mkdir -p ~/essai-poids && cd ~/essai-poids
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-dd if=/dev/urandom of=gros bs=1M count=20 2> /dev/null
-couches() { docker history --format '{{.Size}} {{.CreatedBy}}' "essai-poids:$1" | head -"$2" | cut -c1-48; }
+mkdir essai-taille
+cd essai-taille
+```
+
+Everything happens in a practice folder.
+
+```bash
+dd if=/dev/urandom of=donnees.bin bs=1M count=20
 ```
 
 ```text
-29.9.2
+20+0 records in
+20+0 records out
+20971520 bytes (21 MB, 20 MiB) copied, 0.0419295 s, 500 MB/s
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
-
-## 🔑 Exercise 1: a right changed too late
-
-Change the owner after the copy, then during the copy:
+Copy 20 MB, then only change the file permissions.
 
 ```bash
-printf 'FROM %s\nCOPY gros /gros\nRUN chown 4242 /gros\n' "$IMAGE" > apres.Dockerfile
-printf 'FROM %s\nCOPY --chown=4242 gros /gros\n' "$IMAGE" > pendant.Dockerfile
-for f in apres pendant; do docker build -q -f $f.Dockerfile -t essai-poids:$f . > /dev/null; done
-couches apres 2
-couches pendant 1
+nano Dockerfile
+```
+
+```dockerfile
+FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+COPY donnees.bin /app/
+RUN chmod 600 /app/donnees.bin
+```
+
+```bash
+docker build -q -t essai-taille:1 .
+docker history essai-taille:1
 ```
 
 ```text
-21MB RUN /bin/sh -c chown 4242 /gros # buildkit
-21MB COPY gros /gros # buildkit
-21MB COPY --chown=4242 gros /gros # buildkit
+sha256:f22c13642608...
+IMAGE          CREATED        CREATED BY                                      SIZE      COMMENT
+f22c13642608   1 second ago   RUN /bin/sh -c chmod 600 /app/donnees.bin # …   21MB      buildkit.dockerfile.v0
+<missing>      1 second ago   COPY donnees.bin /app/ # buildkit               21MB      buildkit.dockerfile.v0
+<missing>      6 weeks ago    CMD ["/bin/sh"]                                 0B        buildkit.dockerfile.v0
+<missing>      6 weeks ago    ADD alpine-minirootfs-3.24.3-x86_64.tar.gz /…   9.08MB    buildkit.dockerfile.v0
 ```
 
-`chown` did not change one byte of the file, and the image carries it twice: a
-layer records the whole file as soon as its attributes change. `chmod` and `mv`
-have the same effect.
+`COPY` weighs 20 MB, and so does `chmod`: changing a file copies it into the new layer.
 
-## 🧺 Exercise 2: a context that is too wide
+## 🎯 2. Do the work at copy time
 
-Leave a directory lying in the context, copy everything, then exclude it:
+`--chmod` sets permissions during the copy.
 
 ```bash
-mkdir vieux-rapports && dd if=/dev/urandom of=vieux-rapports/2019 bs=1M count=15 2> /dev/null
-printf 'FROM %s\nCOPY . /appli\n' "$IMAGE" > tout.Dockerfile
-docker build -q -f tout.Dockerfile -t essai-poids:tout . > /dev/null
-docker run --rm essai-poids:tout du -sm /appli | cut -f1
-printf 'vieux-rapports\n*.Dockerfile\n' > .dockerignore
-docker build -q -f tout.Dockerfile -t essai-poids:tout . > /dev/null
-docker run --rm essai-poids:tout du -sm /appli | cut -f1
-docker run --rm essai-poids:tout ls -A /appli
+nano Dockerfile
+```
+
+```dockerfile
+FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+COPY --chmod=600 donnees.bin /app/
+```
+
+```bash
+docker build -q -t essai-taille:2 .
+docker images essai-taille
 ```
 
 ```text
-36
-21
-.dockerignore
-gros
+sha256:79b4e03b950b...
+IMAGE            ID             DISK USAGE   CONTENT SIZE   EXTRA
+essai-taille:1   f22c13642608       96.9MB         45.8MB
+essai-taille:2   79b4e03b950b       54.9MB         24.8MB
 ```
 
-`COPY .` takes what is in the directory on the day of the build.
-`.dockerignore` excludes it before it is sent to the engine. Notice that it is
-in the image itself: add its own name to it, or copy the files one by one.
+The second image is much smaller: the 21 MB `chmod` layer is gone.
 
-## 👯 Exercise 3: a file present twice
+## 🗑️ 3. Deleting later is useless
 
-Give two names to the same content, in three ways:
+Copy then delete.
 
 ```bash
-printf 'FROM %s\nCOPY gros /a\nCOPY gros /b\n' "$IMAGE" > copie.Dockerfile
-printf 'FROM %s\nCOPY gros /a\nRUN ln /a /b\n' "$IMAGE" > dur.Dockerfile
-printf 'FROM %s\nCOPY gros /a\nRUN ln -s /a /b\n' "$IMAGE" > symbolique.Dockerfile
-for f in copie dur symbolique; do docker build -q -f $f.Dockerfile -t essai-poids:$f . > /dev/null; echo "-- $f"; couches $f 1; done
+nano Dockerfile
+```
+
+```dockerfile
+FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+COPY donnees.bin /tmp/
+RUN rm /tmp/donnees.bin
+```
+
+```bash
+docker build -q -t essai-taille:3 .
+docker run --rm essai-taille:3 ls /tmp
+docker history essai-taille:3
 ```
 
 ```text
--- copie
-21MB COPY gros /b # buildkit
--- dur
-21MB RUN /bin/sh -c ln /a /b # buildkit
--- symbolique
-4.1kB RUN /bin/sh -c ln -s /a /b # buildkit
+sha256:6a686dcdbf01...
+IMAGE          CREATED        CREATED BY                                      SIZE      COMMENT
+6a686dcdbf01   1 second ago   RUN /bin/sh -c rm /tmp/donnees.bin # buildkit   8.19kB    buildkit.dockerfile.v0
+<missing>      1 second ago   COPY donnees.bin /tmp/ # buildkit               21MB      buildkit.dockerfile.v0
+<missing>      6 weeks ago    CMD ["/bin/sh"]                                 0B        buildkit.dockerfile.v0
+<missing>      6 weeks ago    ADD alpine-minirootfs-3.24.3-x86_64.tar.gz /…   9.08MB    buildkit.dockerfile.v0
 ```
 
-The hard link, free on an ordinary disk, costs the whole file here: it is
-created in another layer than the original. Only the symbolic link weighs
-almost nothing.
+The file is gone from the container, but the `COPY` layer still weighs 20 MB.
 
-## 🤝 Exercise 4: the space shared between images
-
-Compare the announced size and the own share of two images that have the same
-first layer:
+## 📏 4. Compare
 
 ```bash
-docker system df -v --format '{{json .Images}}' > images.json
-python3 -c "
-import json
-for x in json.load(open('images.json')):
-    if x['Repository'] == 'essai-poids' and x['Tag'] in ('pendant', 'symbolique'):
-        print(x['Tag'], x['Size'], 'propre:', x['UniqueSize'])
-" | sort
+docker images essai-taille
 ```
 
 ```text
-pendant 54.9MB propre: 41.96MB
-symbolique 54.9MB propre: 8.115kB
+IMAGE            ID             DISK USAGE   CONTENT SIZE   EXTRA
+essai-taille:1   f22c13642608       96.9MB         45.8MB
+essai-taille:2   79b4e03b950b       54.9MB         24.8MB
+essai-taille:3   6a686dcdbf01       54.9MB         24.8MB
 ```
 
-Both images have the same size, but one costs almost nothing of its own: its
-layers serve others. Removing an image returns its own share, not its size.
-Look for space where `UniqueSize` is large.
+Always measure before and after.
 
-## 🗜️ Exercise 5: one size hiding another
-
-Compare an image full of zeros with an image full of random bytes:
+## 🧹 Clean up
 
 ```bash
-printf 'FROM %s\nRUN dd if=/dev/zero of=/zero bs=1M count=20 2> /dev/null\n' "$IMAGE" > zero.Dockerfile
-docker build -q -f zero.Dockerfile -t essai-poids:zero . > /dev/null
-for f in zero pendant; do docker image ls "essai-poids:$f"; done | awk '/essai/{print $1, "disque", $3, "transfert", $4}'
+cd
+rm -r essai-taille
+docker rmi essai-taille:1 essai-taille:2 essai-taille:3
 ```
 
-```text
-essai-poids:zero disque 33.9MB transfert 3.88MB
-essai-poids:pendant disque 54.9MB transfert 24.8MB
-```
-
-The transfer is done on compressed layers: zeros shrink to almost nothing
-there, randomness does not. `DISK USAGE` says what the image takes here,
-`CONTENT SIZE` what travels. State which one you compare.
-
-## 🧹 Cleanup
-
-```bash
-cd ~
-docker images 'essai-poids' --format '{{.Repository}}:{{.Tag}}' | xargs -r docker rmi -f > /dev/null
-rm -r ~/essai-poids
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker images --format '{{.Repository}}' | grep -c '^essai-'
-```
-
-```text
-0
-0
-```
-
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
-
-```bash
-exit
-dsoxlab reset images-optimiser-la-taille
-dsoxlab check images-optimiser-la-taille
-```
-
-```text
-╭─ Result: images-optimiser-la-taille ─╮
-│  0 / 100 pts                         │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests     │
-╰──────────────────────────────────────╯
-```
-
-0 out of 4: that is the expected result. The challenge is ready.
+The practice images and folder are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: an image that is right from the inside, and
-far too heavy.
+Your turn: an image carries its content several times.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge images-optimiser-la-taille
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run images-optimiser-la-taille
-dsoxlab challenge images-optimiser-la-taille
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check images-optimiser-la-taille
 ```

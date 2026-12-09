@@ -1,189 +1,186 @@
-# Publishing a port, and only where it belongs
+# Publish a port, only where needed
 
-The lesson shows the three scopes of a `-p`, the posture without publication
-and the difference between publishing and serving. This course adds five moves:
-the protocol, a range of ports, two publications for one container, an address
-the machine does not have, and a setting that changes the default.
+`-p 8101:80` opens a port on every address of the machine. This course shows how to choose who can get in, on practice containers.
 
-You work on `essai-*` containers and ports 18300 to 18323. The challenge uses
-`vitrine`, `annexe` and `interne`: do not touch them during the course.
-
-Related page: [Publish a Docker port without exposing the whole host](https://www.stephane-robert.info/en/docs/docker/publish-a-port/).
+Related page: [Docker documentation](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/publier-un-port/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run reseau-publication-de-ports
 ```
 
-You are connected to `docker.lab`, where the engine runs. The `repondeur`
-function starts a container that answers one line on its port 80. **Keep the
-same terminal until the cleanup**: the variables only exist in it.
+The lab prepares three containers, `vitrine`, `annexe` and `interne`. They belong to the challenge: **do not touch them during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 🌍 1. Publish without an address
 
 ```bash
-IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-HOTE=$(ip -o -4 route get 1.1.1.1 | awk '{for (i = 1; i <= NF; i++) if ($i == "src") print $(i + 1)}')
-repondeur() { docker run -d "$@" "$IMAGE" sh -c 'exec nc -ll -p 80 -e echo "ici $(hostname)"'; }
-docker version --format '{{.Server.Version}}'
+docker run -d --name essai-partout -p 8101:80 nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+docker port essai-partout
 ```
 
 ```text
-29.9.2
+24d25dc5b99d...
+80/tcp -> 0.0.0.0:8101
+80/tcp -> [::]:8101
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 24
-November 2026. Addresses and identifiers will differ on your side.
+`0.0.0.0` means every IPv4 address of the machine, and `[::]` every IPv6 address. Anyone on the network can get in.
 
-## 📨 Exercise 1: TCP is not UDP
-
-Publish the same host port twice, in TCP then in UDP:
+## 🏠 2. Keep the port for this machine only
 
 ```bash
-repondeur --name essai-tcp -p 127.0.0.1:18300:80 > /dev/null
-repondeur --name essai-udp -p 127.0.0.1:18300:80/udp > /dev/null
-docker ps --filter name=essai- --format '{{.Names}} {{.Ports}}'
+docker run -d --name essai-local -p 127.0.0.1:8102:80 nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+docker port essai-local
 ```
 
 ```text
-essai-udp 127.0.0.1:18300->80/udp
-essai-tcp 127.0.0.1:18300->80/tcp
+03061fcf1bab...
+80/tcp -> 127.0.0.1:8102
 ```
 
-There is no conflict: TCP and UDP numbers are separate. Without a suffix, `-p`
-only publishes TCP. A UDP service, such as a DNS server, published without
-`/udp`, looks published and answers no one.
+The address goes first: `address:machine-port:container-port`. `127.0.0.1` means the machine itself only.
 
-## 🎲 Exercise 2: a range of ports, and when it is full
-
-Give a range of two host ports and start three containers:
+## 🔎 3. Check from the outside
 
 ```bash
-for i in 1 2 3; do
-  repondeur --name essai-plage$i -p 127.0.0.1:18310-18311:80 > sortie.txt 2>&1
-  echo "conteneur $i : code $?"
-done
-grep -o 'all ports are allocated' sortie.txt
-docker ps --filter name=essai-plage --format '{{.Names}} {{.Ports}}'
+ip -4 -brief address show
 ```
 
 ```text
-conteneur 1 : code 0
-conteneur 2 : code 0
-conteneur 3 : code 125
-all ports are allocated
-essai-plage2 127.0.0.1:18311->80/tcp
-essai-plage1 127.0.0.1:18310->80/tcp
+lo               UNKNOWN        127.0.0.1/8
+enp1s0           UP             10.10.120.11/24 metric 100
 ```
 
-Docker took the first free port of the range for each. The third is refused
-with code 125: the range is full. A range limits what you open, and it empties
-when a container is removed.
-
-## 🔀 Exercise 3: two publications for one container
-
-A container can carry several `-p`. Publish it on two addresses, with two
-different ports:
+Find the address of the network card, here `10.10.120.11`. Other machines come in through it. Replace it with yours below.
 
 ```bash
-repondeur --name essai-double -p 127.0.0.1:18320:80 -p "$HOTE":18321:80 > /dev/null
-docker port essai-double
-nc -w 3 127.0.0.1 18320
-nc -w 3 "$HOTE" 18321
-nc -w 3 127.0.0.1 18321; echo "code: $?"
+curl -sI http://10.10.120.11:8101
 ```
 
 ```text
-80/tcp -> 10.10.120.11:18321
-80/tcp -> 127.0.0.1:18320
-ici 6cf1d8a06617
-ici 6cf1d8a06617
-code: 1
+HTTP/1.1 200 OK
+Server: nginx/1.30.5
 ```
 
-The same service answers on two ports, and the port meant for the network stays
-closed locally. Each address has its own rule: this is more precise than
-publishing on all interfaces.
-
-## 🚫 Exercise 4: an address the machine does not have
-
-Publish on an address that does not belong to this machine, as happens when
-copying a command from another server:
+The first container answers.
 
 ```bash
-repondeur --name essai-ailleurs -p 10.99.99.99:18322:80 2>&1 | grep -o 'failed to bind.*'
-docker container inspect essai-ailleurs --format 'statut={{.State.Status}} code={{.State.ExitCode}}'
+curl -sS http://10.10.120.11:8102
 ```
 
 ```text
-failed to bind host port 10.99.99.99:18322/tcp: cannot assign requested address
-statut=created code=128
+curl: (7) Failed to connect to 10.10.120.11 port 8102 after 0 ms: Could not connect to server
 ```
 
-`cannot assign requested address` comes from the system: no interface carries
-this address. It is not a port already taken. The container exists, in state
-`created`, and holds its name.
-
-## 🛡️ Exercise 5: change the default of a network
-
-The default of a `-p` without an address is set network by network. Create a
-network that publishes on loopback, then publish without an address:
+The second one refuses: its port only exists on `127.0.0.1`.
 
 ```bash
-docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 essai-prudent > /dev/null
-repondeur --name essai-prudence --network essai-prudent -p 18323:80 > /dev/null
-docker container inspect essai-prudence --format '{{json .HostConfig.PortBindings}}'
-docker port essai-prudence
+curl -sI http://127.0.0.1:8102
 ```
 
 ```text
-{"80/tcp":[{"HostIp":"","HostPort":"18323"}]}
-80/tcp -> 127.0.0.1:18323
+HTTP/1.1 200 OK
+Server: nginx/1.30.5
 ```
 
-The request carries no address (`HostIp` is empty), and the port is only open
-on `127.0.0.1`. `PortBindings` says what was asked, `docker port` what was
-done. To know what is open, always read the second.
-
-## 🧹 Cleanup
+## 🎯 4. Open on the network address only
 
 ```bash
-docker rm -f essai-tcp essai-udp essai-plage1 essai-plage2 essai-plage3 essai-double essai-ailleurs essai-prudence > /dev/null
-docker network rm essai-prudent
-rm sortie.txt
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker run -d --name essai-reseau -p 10.10.120.11:8103:80 nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+docker port essai-reseau
+curl -sS http://127.0.0.1:8103
 ```
 
 ```text
-essai-prudent
-0
+46b47bd95777...
+80/tcp -> 10.10.120.11:8103
+curl: (7) Failed to connect to 127.0.0.1 port 8103 after 0 ms: Could not connect to server
 ```
 
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
+The opposite: this port answers through the network, no longer through `127.0.0.1`.
+
+## 🔒 5. Publish nothing at all
 
 ```bash
-exit
-dsoxlab reset reseau-publication-de-ports
-dsoxlab check reseau-publication-de-ports
+docker run -d --name essai-ferme nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+docker port essai-ferme
 ```
 
 ```text
-╭─ Result: reseau-publication-de-ports ─╮
-│  0 / 100 pts                          │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests      │
-╰───────────────────────────────────────╯
+cab039162df2...
 ```
 
-0 out of 4: that is the expected result. The challenge is ready.
+`docker port` prints nothing: no port is published.
+
+```bash
+docker inspect essai-ferme
+```
+
+```text
+                    "IPAddress": "172.17.0.5",
+```
+
+Read the container address on the `IPAddress` line. Another container of the same network reaches it through this address, without publishing.
+
+```bash
+docker run --rm alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a wget -S -q -O /dev/null http://172.17.0.5
+```
+
+```text
+  HTTP/1.1 200 OK
+  Server: nginx/1.30.5
+```
+
+Use the address you have just read. `wget` gets an answer: the service works and stays invisible from the network.
+
+## ♻️ 6. Change the publication
+
+```bash
+docker rm -f essai-partout
+docker run -d --name essai-partout -p 127.0.0.1:8101:80 nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+docker port essai-partout
+```
+
+```text
+essai-partout
+26cf59c67853...
+80/tcp -> 127.0.0.1:8101
+```
+
+Publication is decided at creation. To change it, remove the container and create it again under the same name.
+
+## 🧹 Clean up
+
+```bash
+docker rm -f essai-partout essai-local essai-reseau essai-ferme
+docker ps --filter name=essai-
+```
+
+The list is empty: only the challenge containers remain.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: three badly published containers, each to be
-put back in the scope that suits it.
+Your turn: three containers are badly published.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge reseau-publication-de-ports
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run reseau-publication-de-ports
-dsoxlab challenge reseau-publication-de-ports
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check reseau-publication-de-ports
 ```

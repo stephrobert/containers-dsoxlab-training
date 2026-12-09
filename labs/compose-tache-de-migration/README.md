@@ -1,259 +1,171 @@
-# Gate application startup on a successful migration
+# Run a task before starting the application
 
-The lesson makes an application wait behind a migration. This course adds five
-situations: two tasks in a chain, a task replayed at each start, a failure
-bypassed without noticing, a lost exit code, and a task interrupted halfway.
-
-You work in `~/essai-taches`, on an `essai-taches` project whose tasks write to
-a log. The challenge uses the `dsoxlab-migration` project: do not touch it
-during the course.
+A **migration** prepares the database. It must finish successfully before the application starts.
 
 Related page: [Startup, readiness and health](https://www.stephane-robert.info/en/docs/docker/startup-readiness-and-health/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run compose-tache-de-migration
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
-Compose's progress bar: only warnings and errors are printed. The `CODE_UN`
-variable will choose the exit code of the first task. **Keep the same terminal
-until the cleanup**: the variables only exist in it.
+The lab prepares its images and the `/opt/lab-compose-migrate` folder. They belong to the challenge: **do not touch them during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 📝 1. Two services, one of them short-lived
 
 ```bash
-mkdir -p ~/essai-taches && cd ~/essai-taches
-export COMPOSE_PROGRESS=quiet
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker compose version --short
-cat > compose.yaml <<'EOF'
-x-tache: &tache
-  image: ${IMAGE}
-  init: true
-  environment:
-    CODE_UN: ${CODE_UN:-0}
-  volumes:
-    - journal:/journal
+mkdir essai-tache
+cd essai-tache
+```
+
+Everything happens in a practice folder.
+
+`preparer` does its job and stops. `restart: "no"` forbids restarting it. `service_completed_successfully`: `app` waits for it to finish with code 0.
+
+```bash
+nano compose.yaml
+```
+
+```yaml
 services:
-  un:
-    <<: *tache
-    command: ["sh", "-c", "echo un >> /journal/suivi; exit $$CODE_UN"]
-  deux:
-    <<: *tache
-    command: ["sh", "-c", "echo deux >> /journal/suivi"]
+  preparer:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    command: sh -c 'mkdir -p /data/v1 && echo pret'
+    restart: "no"
+    volumes:
+      - base:/data
+  app:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    command: sleep 600
+    volumes:
+      - base:/data
     depends_on:
-      un:
-        condition: service_completed_successfully
-  appli:
-    <<: *tache
-    command: ["sleep", "600"]
-    depends_on:
-      deux:
+      preparer:
         condition: service_completed_successfully
 volumes:
-  journal:
-EOF
-etats() { docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' | sort; }
+  base:
 ```
 
-```text
-5.6.1
-```
-
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 24
-November 2026. Addresses and identifiers will differ on your side.
-
-## ⛓️ Exercise 1: two tasks in a chain
-
-Start and read the order of the writes:
+## 🚀 2. Start
 
 ```bash
 docker compose up -d
-docker compose exec appli cat /journal/suivi
-etats
+docker compose ps -a
 ```
 
 ```text
-un
-deux
-appli running 0
-deux exited 0
-un exited 0
+ Container essai-tache-preparer-1 Waiting
+ Container essai-tache-preparer-1 Exited
+NAME                     IMAGE                                                                                   COMMAND                  SERVICE    CREATED        STATUS                              PORTS
+essai-tache-app-1        alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a   "sleep 600"              app        1 second ago   Up Less than a second
+essai-tache-preparer-1   alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a   "sh -c 'mkdir -p /da…"   preparer   1 second ago   Exited (0) Less than a second ago
 ```
 
-Each task waits for the successful end of the previous one, and `appli` waits
-for the last. A finished task stays visible with `ps -a`, with its code.
+`preparer` is `Exited (0)`, `app` is `Up`. `-a` also shows stopped services.
 
-## 🔁 Exercise 2: a task replayed at each start
-
-Start again without changing the file:
+## 🔁 3. Run it again without damage
 
 ```bash
-AVANT=$(docker inspect essai-taches-appli-1 --format '{{.Id}}')
-docker compose up -d
-docker compose exec appli cat /journal/suivi
-[ "$(docker inspect essai-taches-appli-1 --format '{{.Id}}')" = "$AVANT" ] && echo "appli: inchangee"
+docker compose run --rm --no-deps preparer
+docker compose exec app ls /data
 ```
 
 ```text
-un
-deux
-un
-deux
-appli: inchangee
+pret
+v1
 ```
 
-Both tasks ran a second time, and `appli` did not move. What the lesson did
-not show: a task that is not meant to be replayed, here a plain append to the
-file, writes a second time. A migration must therefore tolerate being
-replayed at each deployment.
+`--no-deps` starts only this service. `mkdir -p` does not complain if the folder exists: the task can be run again.
 
-## 🕳️ Exercise 3: a bypassed failure
-
-Make the first task fail, then start `appli` in three ways:
+## 💥 4. When the task fails
 
 ```bash
-docker compose down -v
-export CODE_UN=4
-docker compose up -d 2>&1 | grep -o "didn't complete successfully.*"
-etats
-docker compose start appli 2>&1 | grep -o "didn't complete successfully.*"
-docker compose up -d --no-deps appli; echo "code: $?"
-etats
-docker compose down -v
+docker compose down
 ```
 
-```text
-didn't complete successfully: exit 4
-appli created 0
-deux created 0
-un exited 4
-didn't complete successfully: exit 4
-code: 0
-appli running 0
-deux created 0
-un exited 4
-```
-
-`up` and `start` refuse. `--no-deps` starts `appli` without looking at its
-dependencies, without any warning: the application runs on a schema that was
-not migrated. A `docker start` of the container would do the same. The
-condition protects the normal path, not the shortcuts.
-
-## 🔢 Exercise 4: a lost exit code
-
-Run the failing task alone, in three ways, and read the returned code:
+We force a failure.
 
 ```bash
-docker compose up -d un; echo "up -d: $?"
-docker compose up --exit-code-from un un > /dev/null 2>&1; echo "exit-code-from: $?"
-docker compose run --rm un > /dev/null 2>&1; echo "run: $?"
-docker compose down -v
+nano compose.yaml
 ```
 
-```text
-up -d: 0
-exit-code-from: 4
-run: 4
-```
-
-`up -d` returns 0: it started the container, and does not wait for its end. In
-a script, use `run --rm`, or `--exit-code-from`, which return the task's code.
-
-## ✂️ Exercise 5: a task interrupted halfway
-
-Two tasks write a result in two steps. Interrupt them in the middle:
-
-```bash
-cat > partiel.yaml <<'EOF'
-x-tache: &tache
-  image: ${IMAGE}
-  init: true
-  volumes:
-    - resultat:/resultat
+```yaml
 services:
-  directe:
-    <<: *tache
-    command: ["sh", "-ec", "echo a > /resultat/direct; ${MILIEU:-true}; echo b >> /resultat/direct"]
-  sure:
-    <<: *tache
-    command: ["sh", "-ec", "echo a > /resultat/sur.tmp; ${MILIEU:-true}; echo b >> /resultat/sur.tmp; mv /resultat/sur.tmp /resultat/sur"]
+  preparer:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    command: sh -c 'exit 42'
+    restart: "no"
+    volumes:
+      - base:/data
+  app:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    command: sleep 600
+    volumes:
+      - base:/data
+    depends_on:
+      preparer:
+        condition: service_completed_successfully
 volumes:
-  resultat:
-EOF
-MILIEU=false docker compose -f partiel.yaml run --rm directe > /dev/null 2>&1; echo "directe: $?"
-MILIEU=false docker compose -f partiel.yaml run --rm sure > /dev/null 2>&1; echo "sure: $?"
-docker compose -f partiel.yaml run --rm sure ls /resultat
-docker compose -f partiel.yaml run --rm sure cat /resultat/direct
-docker compose -f partiel.yaml run --rm sure
-docker compose -f partiel.yaml run --rm sure cat /resultat/sur
-docker compose -f partiel.yaml down -v
+  base:
 ```
-
-```text
-directe: 1
-sure: 1
-direct
-sur.tmp
-a
-a
-b
-```
-
-Both tasks fail, but the first one leaves an incomplete `direct` file, reduced
-to `a`, the
-application would take as good. The second works aside and renames at the end:
-the result exists in full or not at all. A database gives the same guarantee
-with a transaction.
-
-## 🧹 Cleanup
-
-The two `down` commands remove what a skipped exercise would have left. They do
-nothing if everything is already stopped.
 
 ```bash
-docker compose down -v --remove-orphans
-docker compose -f partiel.yaml down -v --remove-orphans
-cd ~
-unset CODE_UN
-rm -r ~/essai-taches
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker network ls --format '{{.Name}}' | grep -c '^essai-'
-docker volume ls --format '{{.Name}}' | grep -c '^essai-'
+docker compose up -d
 ```
 
 ```text
-0
-0
-0
+ Container essai-tache-preparer-1 Waiting
+ Container essai-tache-preparer-1 Error service "preparer" didn't complete successfully: exit 42
+service "preparer" didn't complete successfully: exit 42
 ```
 
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
+Compose reports the failure.
 
 ```bash
-exit
-dsoxlab reset compose-tache-de-migration
-dsoxlab check compose-tache-de-migration
+docker compose ps -a
 ```
 
 ```text
-╭─ Result: compose-tache-de-migration ─╮
-│  0 / 100 pts                         │
-│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests     │
-╰──────────────────────────────────────╯
+NAME                     IMAGE                                                                                   COMMAND             SERVICE    CREATED        STATUS                               PORTS
+essai-tache-app-1        alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a   "sleep 600"         app        1 second ago   Created
+essai-tache-preparer-1   alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a   "sh -c 'exit 42'"   preparer   1 second ago   Exited (42) Less than a second ago
 ```
 
-0 out of 5: that is the expected result. The challenge is ready.
+`app` did not start.
+
+## 🧹 Clean up
+
+```bash
+docker compose down -v
+cd
+rm -r essai-tache
+```
+
+The practice stack, volume and folder are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: a real database, a migration to replay, and
-an application that must wait for it.
+Your turn: an application that refuses to start until its database is ready.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge compose-tache-de-migration
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run compose-tache-de-migration
-dsoxlab challenge compose-tache-de-migration
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check compose-tache-de-migration
 ```

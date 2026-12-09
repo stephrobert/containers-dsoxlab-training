@@ -1,201 +1,140 @@
-# « Up » ne dit rien du service
+# Savoir si un conteneur travaille encore
 
-La leçon déclare une sonde et règle ses bornes. Ce cours ajoute cinq situations
-: le code qui fait le verdict, le compte qui joue la sonde, l'historique des
-changements d'état, un conteneur arrêté puis relancé, et une sonde héritée d'un
-socle.
-
-Vous travaillez dans `~/essai-pouls`, sur des conteneurs `essai-*`. Le
-challenge porte sur `service-surveille` : n'y touchez pas pendant le cours.
+`Up` veut seulement dire que le processus tourne. Une **sonde** est une commande que Docker rejoue pour savoir si le service fait son travail.
 
 Page associée : [Tester le contrat d'une image](https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/tester-une-image/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run images-healthcheck
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. La fonction `sonde`
-lance un conteneur avec une commande de santé, jouée chaque seconde. **Gardez
-le même terminal jusqu'au nettoyage** : les variables n'existent que dans lui.
+Le lab prépare un projet dans `/opt/lab-sante/appli`. Il sert au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🩺 1. Écrire une sonde
 
 ```bash
-mkdir -p ~/essai-pouls && cd ~/essai-pouls
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-sonde() { docker run -d --init --name essai-sonde --health-interval 1s --health-retries 2 --health-cmd "$1" ${2:-} "$IMAGE" sleep 600 > /dev/null; sleep 4; }
-etat() { docker inspect essai-sonde --format '{{.State.Status}} {{.State.Health.Status}}'; }
-retire() { docker rm -f essai-sonde > /dev/null; }
+mkdir essai-sonde
+cd essai-sonde
+```
+
+Tout se passe dans un dossier d'essai.
+
+`--interval` est le temps entre deux contrôles. `--retries` est le nombre d'échecs de suite avant de déclarer le conteneur malade. La commande réussit : sain. Elle échoue : malade.
+
+```bash
+nano Dockerfile
+```
+
+```dockerfile
+FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+HEALTHCHECK --interval=2s --retries=2 CMD test -f /tmp/ok
+CMD touch /tmp/ok && sleep 600
+```
+
+```bash
+docker build -q -t essai-sonde:1 .
+docker run -d --name essai-sante essai-sonde:1
 ```
 
 ```text
-29.9.2
+sha256:e0c3860e7e8b...
+7f719e3e5d38...
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 25
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## 🔢 Exercice 1 : le code qui fait le verdict
-
-Donnez trois codes de sortie à la sonde :
+## 🟢 2. Lire l'état
 
 ```bash
-for code in 0 1 137; do sonde "exit $code"; etat; docker inspect essai-sonde --format '{{(index .State.Health.Log 0).ExitCode}}'; retire; done
+sleep 5
+docker ps --filter name=essai-sante
 ```
 
 ```text
-running healthy
-0
-running unhealthy
-1
-running unhealthy
-137
+CONTAINER ID   IMAGE           COMMAND                  CREATED         STATUS                   PORTS     NAMES
+7f719e3e5d38   essai-sonde:1   "/bin/sh -c 'touch /…"   5 seconds ago   Up 5 seconds (healthy)             essai-sante
 ```
 
-Zéro veut dire sain, tout le reste veut dire malade. Ce que la leçon ne montre
-pas : l'état ne garde pas le code, mais le journal de la sonde le garde. Ici,
-137 vient seulement de l'`exit 137` de la commande. Une sonde que Docker arrête
-parce qu'elle dépasse `--health-timeout` porte un autre code, -1, avec la
-sortie `Health check exceeded timeout`.
+La colonne `STATUS` ajoute `(healthy)`.
 
-## 👤 Exercice 2 : le compte qui joue la sonde
-
-Lancez le conteneur sous un compte ordinaire, avec une sonde qui lit un fichier
-réservé à root :
+## 🔴 3. Le rendre malade
 
 ```bash
-sonde 'id -u; cat /etc/shadow' '--user 4242'
-etat
-docker inspect essai-sonde --format '{{(index .State.Health.Log 0).Output}}'
-retire
+docker exec essai-sante rm /tmp/ok
+sleep 8
+docker ps --filter name=essai-sante
 ```
 
 ```text
-running unhealthy
-4242
-cat: can't open '/etc/shadow': Permission denied
+CONTAINER ID   IMAGE           COMMAND                  CREATED          STATUS                      PORTS     NAMES
+7f719e3e5d38   essai-sonde:1   "/bin/sh -c 'touch /…"   14 seconds ago   Up 13 seconds (unhealthy)             essai-sante
 ```
 
-La sonde tourne sous le compte du conteneur. Le service peut très bien marcher
-: c'est la sonde qui n'a pas le droit de regarder. Essayez-la d'abord à la main
-avec `docker exec`, sous le même compte.
+`(unhealthy)`, et pourtant le conteneur est toujours `Up`. Docker ne le redémarre pas.
 
-## 📜 Exercice 3 : l'historique des changements
-
-Faites passer un conteneur de malade à sain, puis relisez ce que le moteur a
-noté :
+## 🔁 4. Il redevient sain
 
 ```bash
-DEBUT=$(date +%s)
-sonde 'test -f /tmp/pret'
-docker ps --filter health=unhealthy --format '{{.Names}}'
-docker exec essai-sonde touch /tmp/pret
-sleep 3
-docker ps --filter health=unhealthy -q | wc -l
-docker events --since "$DEBUT" --until "$(date +%s)" --filter container=essai-sonde --filter event=health_status --format '{{.Action}}'
+docker exec essai-sante touch /tmp/ok
+sleep 5
+docker ps --filter name=essai-sante
 ```
 
 ```text
-essai-sonde
-0
-health_status: unhealthy
-health_status: healthy
+CONTAINER ID   IMAGE           COMMAND                  CREATED          STATUS                    PORTS     NAMES
+7f719e3e5d38   essai-sonde:1   "/bin/sh -c 'touch /…"   19 seconds ago   Up 18 seconds (healthy)             essai-sante
 ```
 
-`docker ps --filter health=unhealthy` liste les malades de la machine, et
-`docker events` garde les changements, y compris ceux déjà passés. Une
-supervision lit l'un ou l'autre : le moteur, lui, ne fait rien de cet état.
+La sonde décrit l'état du moment.
 
-## ⏹️ Exercice 4 : un conteneur arrêté puis relancé
-
-Rendez la sonde malade, arrêtez le conteneur, puis relancez-le :
+## ⏱️ 5. Mesurer l'âge d'un fichier
 
 ```bash
-docker exec essai-sonde rm /tmp/pret
-sleep 4
-docker stop --timeout 1 essai-sonde > /dev/null
-etat
-docker start essai-sonde > /dev/null
-etat
-retire
+docker exec essai-sante sleep 3
+docker exec essai-sante date +%s
+docker exec essai-sante stat -c %Y /tmp/ok
 ```
 
 ```text
-exited unhealthy
-running starting
+1796772348
+1796772340
 ```
 
-Un conteneur arrêté garde son dernier état de santé : `exited unhealthy` ne dit
-pas pourquoi il s'est arrêté. Au démarrage, l'état repart à `starting`, et la
-sonde doit de nouveau conclure.
-
-## 🧬 Exercice 5 : une sonde héritée d'un socle
-
-Construisez une image avec une sonde, puis trois images qui en partent :
-
-```bash
-printf 'FROM %s\nHEALTHCHECK --interval=1s CMD test -f /tmp/pret\n' "$IMAGE" > socle.Dockerfile
-docker build -q -f socle.Dockerfile -t essai-pouls:socle . > /dev/null
-printf 'FROM essai-pouls:socle\nENV X=1\n' > a.Dockerfile
-printf 'FROM essai-pouls:socle\nHEALTHCHECK NONE\n' > b.Dockerfile
-printf 'FROM essai-pouls:socle\nHEALTHCHECK --retries=9 CMD true\nHEALTHCHECK CMD false\n' > c.Dockerfile
-for f in a b c; do docker build -q -f $f.Dockerfile -t essai-pouls:$f . > /dev/null 2>&1; docker image inspect essai-pouls:$f --format '{{json .Config.Healthcheck}}'; done
-```
-
-```text
-{"Test":["CMD-SHELL","test -f /tmp/pret"],"Interval":1000000000}
-{"Test":["NONE"]}
-{"Test":["CMD-SHELL","false"]}
-```
-
-La sonde s'hérite, avec ses bornes, même si votre Dockerfile n'en parle pas.
-`HEALTHCHECK NONE` la retire. Deux instructions ne s'additionnent pas : la
-dernière l'emporte en entier, et les neuf tentatives ont disparu.
+`date +%s` donne l'heure actuelle en secondes, `stat -c %Y` l'heure de dernière modification du fichier. La différence est son âge. Un fichier peut exister et ne plus être mis à jour depuis longtemps.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker images 'essai-pouls' --format '{{.Repository}}:{{.Tag}}' | xargs -r docker rmi -f > /dev/null
-rm -r ~/essai-pouls
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker images --format '{{.Repository}}' | grep -c '^essai-'
+docker rm -f essai-sante
+cd
+rm -r essai-sonde
+docker rmi essai-sonde:1
 ```
 
-```text
-0
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset images-healthcheck
-dsoxlab check images-healthcheck
-```
-
-```text
-╭── Résultat : images-healthcheck ──╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
-╰───────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
+Le conteneur, l'image et le dossier d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : un service qui se tait sans mourir, et une sonde à
-lui écrire.
+À vous : un service se tait alors que son processus tourne encore. Votre sonde doit le voir.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge images-healthcheck
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run images-healthcheck
-dsoxlab challenge images-healthcheck
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check images-healthcheck
 ```

@@ -1,218 +1,147 @@
-# Start and recreate a two-service Compose application
+# Write your first Compose stack
 
-The lesson writes a first file, starts it and stops it. This course adds five
-everyday situations: simulating before acting, running a one-off command,
-multiplying a service, a restart that applies nothing, and a renamed service.
-
-You work in `~/essai-duo`, on an `essai-duo` project. The challenge uses the
-`dsoxlab-premiere-stack` project: do not touch it during the course.
+**Compose** describes several containers in one file, `compose.yaml`, and starts them together. The set is called a **stack**.
 
 Related page: [Describe an application with Compose: a first stack](https://www.stephane-robert.info/en/docs/docker/describe-an-application-with-compose/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run compose-premiere-stack
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
-Compose's progress bar: only warnings and errors are printed. Write a file with two
-services. **Keep the same terminal until the cleanup**: the variables only
-exist in it.
+The lab prepares its images and the `/opt/lab-compose-first` folder. They belong to the challenge: **do not touch them during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 📝 1. Write the file
 
 ```bash
-mkdir -p ~/essai-duo && cd ~/essai-duo
-export COMPOSE_PROGRESS=quiet
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker compose version --short
-cat > compose.yaml <<'EOF'
+mkdir essai-pile
+cd essai-pile
+```
+
+Everything happens in a practice folder.
+
+`services` lists the containers, `image` what they run, `ports` what is opened on your machine, `networks` the network they share. Indentation matters: two spaces.
+
+```bash
+nano compose.yaml
+```
+
+```yaml
 services:
-  calcul:
-    image: ${IMAGE}
-    init: true
-    command: sleep 600
-  vitrine:
-    image: ${IMAGE}
-    init: true
-    command: sleep 600
+  web:
+    image: nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
     ports:
-      - "127.0.0.1:18501:80"
-EOF
+      - "127.0.0.1:8095:80"
+    networks:
+      - interne
+  client:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    command: sleep 600
+    networks:
+      - interne
+networks:
+  interne:
 ```
 
-```text
-5.6.1
-```
-
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 24
-November 2026. Addresses and identifiers will differ on your side.
-
-## 🧪 Exercise 1: simulate before acting
-
-Ask Compose what it would do, then count the project's containers:
+## ✅ 2. Check before starting
 
 ```bash
-COMPOSE_PROGRESS=plain docker compose --dry-run up -d 2>&1 | grep -E 'Created|Started' | sort -u
-docker compose ps -aq | wc -l
+docker compose config --services
 ```
 
 ```text
- Container essai-duo-calcul-1 Created
- Container essai-duo-calcul-1 Started
- Container essai-duo-vitrine-1 Created
- Container essai-duo-vitrine-1 Started
- Network essai-duo_default Created
-0
+client
+web
 ```
 
-`--dry-run` announces each action and runs none of them. It completes `docker
-compose config`, which shows the resolved file but not the actions to come.
+If the file is badly written, Compose says so here.
 
-## 🎯 Exercise 2: a one-off command
-
-Start, then compare `exec` and `run` on the same service:
+## 🚀 3. Start
 
 ```bash
 docker compose up -d
-docker compose exec vitrine sh -c 'echo trace > /tmp/trace; cat /tmp/trace'
-docker compose run --rm vitrine cat /tmp/trace
-docker compose run --rm --service-ports vitrine true 2>&1 | grep -o 'port is already allocated'
-docker compose ps -a --format '{{.Service}} {{.State}}'
 ```
 
-```text
-trace
-cat: can't open '/tmp/trace': No such file or directory
-
-port is already allocated
-calcul running
-vitrine running
-```
-
-`exec` enters the running container. `run` creates another one from the same
-description: it does not see its neighbour's file. It does not publish the
-service's ports, and asking it to fails here since the port is already taken.
-`--rm` removes it at the end. The empty line comes from `docker compose run`:
-when the command it runs fails, Compose adds a newline after its message.
-
-## 👯 Exercise 3: several containers for one service
-
-Take `calcul` to three containers, count the addresses behind its name, then
-try to double `vitrine`:
+`-d` gives the prompt back. The project name is the folder name. To choose another, add `-p name` to **every** command.
 
 ```bash
-docker compose up -d --scale calcul=3
-docker compose exec vitrine nslookup calcul 2>&1 | grep -c '^Address: *172'
-docker compose up -d --scale calcul=3 --scale vitrine=2 2>&1 | grep -o 'port is already allocated'
-docker compose ps -a --format '{{.Name}} {{.State}}' | sort
-docker compose up -d
+docker compose ps
 ```
 
 ```text
-3
-port is already allocated
-essai-duo-calcul-1 running
-essai-duo-calcul-2 running
-essai-duo-calcul-3 running
-essai-duo-vitrine-1 running
-essai-duo-vitrine-2 created
+NAME                  IMAGE                                                                                   COMMAND                  SERVICE   CREATED                  STATUS                  PORTS
+essai-pile-client-1   alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a   "sleep 600"              client    Less than a second ago   Up Less than a second
+essai-pile-web-1      nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb    "/docker-entrypoint.…"   web       Less than a second ago   Up Less than a second   127.0.0.1:8095->80/tcp
 ```
 
-The name `calcul` designates three addresses. `vitrine` cannot be doubled: its
-host port is fixed, and a single container can hold it. The second one stays in
-the `created` state. The last `up -d` goes back to one container per service.
-
-## 🔁 Exercise 4: a restart that applies nothing
-
-Change `calcul`'s command in the file, restart it, then apply the file:
+## 📞 4. Services call each other by name
 
 ```bash
-sed -i '/calcul:/,/command/s/sleep 600/sleep 601/' compose.yaml
-docker compose restart calcul
-docker compose ps --no-trunc --format '{{.Service}} {{.Command}}'
-docker compose up -d
-docker compose ps --no-trunc --format '{{.Service}} {{.Command}}'
+docker compose exec client wget -qO- http://web
 ```
 
 ```text
-calcul "sleep 600"
-vitrine "sleep 600"
-calcul "sleep 601"
-vitrine "sleep 600"
+<title>Welcome to nginx!</title>
 ```
 
-`restart` stops and starts the existing container again, without reading the
-file. `up -d` compares the file with the container and recreates the one that
-differs. After a change, `up -d` is what you need.
+`exec` runs a command in the `client` service. The name `web` is enough: no need for its IP address.
 
-## 👻 Exercise 5: a renamed service
-
-Rename `calcul` to `moteur` in the file, then start:
+## 🌍 5. From your machine
 
 ```bash
-sed -i 's/^  calcul:/  moteur:/' compose.yaml
-docker compose up -d 2>&1 | grep -o 'Found orphan containers ([^)]*)'
-docker compose ps --format '{{.Service}}' | sort
-docker compose up -d --remove-orphans
-docker compose ps --format '{{.Service}}' | sort
+curl -s http://127.0.0.1:8095
 ```
 
 ```text
-Found orphan containers (essai-duo-calcul-1)
-calcul
-moteur
-vitrine
-moteur
-vitrine
+<title>Welcome to nginx!</title>
 ```
 
-For Compose, renaming a service means adding one: the old container keeps
-running, described nowhere. It warns, and `--remove-orphans` removes what the
-file no longer describes.
+Only `web` publishes a port. `client` cannot be reached from outside.
 
-## 🧹 Cleanup
+## 📜 6. Read the logs
 
 ```bash
-cd ~
-docker compose -f ~/essai-duo/compose.yaml down
-rm -r ~/essai-duo
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker network ls --format '{{.Name}}' | grep -c '^essai-'
-docker volume ls --format '{{.Name}}' | grep -c '^essai-'
+docker compose logs --tail 2 web
 ```
 
 ```text
-0
-0
-0
+web-1  | 172.19.0.2 - - [09/Dec/2026:04:31:51 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
+web-1  | 172.19.0.1 - - [09/Dec/2026:04:31:51 +0000] "GET / HTTP/1.1" 200 896 "-" "curl/8.14.1" "-"
 ```
 
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
+## 🧹 Clean up
 
 ```bash
-exit
-dsoxlab reset compose-premiere-stack
-dsoxlab check compose-premiere-stack
+docker compose down
+cd
+rm -r essai-pile
 ```
 
-```text
-╭─ Result: compose-premiere-stack ──╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests  │
-╰───────────────────────────────────╯
-```
-
-0 out of 5: that is the expected result. The challenge is ready.
+The practice stack and folder are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: two images ready, no file, and an application
-to describe.
+Your turn: a two-service application to describe from scratch.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge compose-premiere-stack
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run compose-premiere-stack
-dsoxlab challenge compose-premiere-stack
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check compose-premiere-stack
 ```

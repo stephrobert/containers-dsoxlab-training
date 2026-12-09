@@ -1,195 +1,143 @@
-# Where Docker stores a container's files
+# Find which container fills the disk
 
-The lesson shows where the write layer is and what it holds. This course
-measures what it costs: a removed file that frees nothing, a small change that
-copies a big file, a sparse file, the space shared between containers, and a
-limit that limits nothing.
-
-You work in `~/essai-couches`, with the `essai-couches:1` image and `essai-*`
-containers. The challenge uses `collecteur`, `indexeur` and `archiveur`: do not touch them
-during the course.
+An image is read-only. Each container adds its own layer on top, where it writes. You will weigh it and empty it.
 
 Related page: [Docker volumes: keep your data and mount files](https://www.stephane-robert.info/en/docs/docker/keep-data-and-mount-files/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run internes-stockage-des-images
 ```
 
-You are connected to `docker.lab`, where the engine runs, and the Alpine image
-is on the machine. Build a small image that holds a 20 MB file. **Keep the same
-terminal until the cleanup**: the variables only exist in it.
+The lab prepares the `collecteur`, `indexeur` and `archiveur` containers. They belong to the challenge: **do not touch them during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## ⚖️ 1. Weigh the layers
 
 ```bash
-mkdir -p ~/essai-couches && cd ~/essai-couches
-IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker version --format '{{.Server.Version}}'
-printf 'FROM %s\nRUN head -c 20000000 /dev/urandom > /gros.bin\n' "$IMAGE" > Dockerfile
-docker build -q -t essai-couches:1 . > /dev/null
-taille() { docker container inspect --size "$1" --format '{{.SizeRw}}' | awk '{printf "%.1f Mo\n", $1/1000000}'; }
+docker run -d --name essai-sobre alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 3600
+docker run -d --name essai-bavard alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 3600
+docker exec essai-bavard dd if=/dev/urandom of=/tmp/gros.bin bs=1M count=50
 ```
 
 ```text
-29.9.2
+d517dd734631...
+dec0b2f6adec...
+50+0 records in
+50+0 records out
+52428800 bytes (50.0MB) copied, 0.100655 seconds, 496.7MB/s
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 24
-November 2026. Addresses and identifiers will differ on your side.
-
-## 🗑️ Exercise 1: removing frees nothing
-
-Remove the big file in a container:
-
 ```bash
-docker run -d --name essai-supprime essai-couches:1 sleep 600 > /dev/null
-docker exec essai-supprime rm /gros.bin
-docker exec essai-supprime ls /gros.bin
-docker diff essai-supprime
-taille essai-supprime
-docker run --rm essai-couches:1 ls -s /gros.bin | awk '{print $2}'
+docker ps --size --filter name=essai-
 ```
 
 ```text
-ls: /gros.bin: No such file or directory
-D /gros.bin
-0.0 Mo
-/gros.bin
+CONTAINER ID   IMAGE           COMMAND        CREATED                  STATUS                  PORTS     NAMES          SIZE
+dec0b2f6adec   alpine:3.24.3   "sleep 3600"   Less than a second ago   Up Less than a second             essai-bavard   52.4MB (virtual 61.5MB)
+d517dd734631   alpine:3.24.3   "sleep 3600"   1 second ago             Up Less than a second             essai-sobre    4.1kB (virtual 9.11MB)
 ```
 
-The container no longer sees the file (`D` in `docker diff`), but the image
-still has it: another container reads it. Removing adds a mark in the write
-layer, which weighs almost nothing (0.0 Mo), and it takes nothing away below:
-the 20 MB stay in the image, on the disk.
+The `SIZE` column first gives what the container wrote. In brackets, the virtual size adds the image size.
 
-## 🐘 Exercise 2: one byte that costs twenty million
-
-Compare the write layer before and after adding one byte to the big file:
+## 🔍 2. See what was written
 
 ```bash
-docker run -d --name essai-copie essai-couches:1 sleep 600 > /dev/null
-taille essai-copie
-docker exec essai-copie sh -c 'printf x >> /gros.bin'
-taille essai-copie
+docker diff essai-bavard
 ```
 
 ```text
-0.0 Mo
-20.0 Mo
+C /tmp
+A /tmp/gros.bin
 ```
 
-To change a file of the image, overlayfs, in the kernel, first copies it whole
-into the write layer. Files that change often, such as a database, therefore belong in a
-volume.
-
-## 🕳️ Exercise 3: a sparse file
-
-Create a 50 MB file without writing any byte, then another one by writing them:
+`A` marks an added file, `C` a changed item.
 
 ```bash
-docker run -d --name essai-creux essai-couches:1 sleep 600 > /dev/null
-docker exec essai-creux truncate -s 50M /creux.bin
-docker exec essai-creux sh -c 'ls -l /creux.bin | awk "{print \$5}"; du -k /creux.bin | cut -f1'
-taille essai-creux
-docker exec essai-creux dd if=/dev/zero of=/plein.bin bs=1M count=50 2> /dev/null
-taille essai-creux
+docker exec essai-bavard du -h /tmp/gros.bin
 ```
 
 ```text
-52428800
-0
-0.0 Mo
-52.4 Mo
+50.0M	/tmp/gros.bin
 ```
 
-`ls` shows the announced size, `du` the space taken. The first file takes
-almost nothing, the second 50 MB. To look for what fills a disk, read `du`.
+`du` gives the space really used on disk.
 
-## 🤝 Exercise 4: three containers, one image
-
-Start three containers of the same image and weigh their write layer:
+## 🎭 3. A size that lies
 
 ```bash
-for i in 1 2 3; do docker run -d --name essai-part$i essai-couches:1 sleep 600 > /dev/null; done
-for i in 1 2 3; do taille essai-part$i; done
-docker ps -s --filter name=essai-part1 --format '{{.Size}}'
+docker exec essai-sobre truncate -s 500M /tmp/creux.bin
+docker exec essai-sobre ls -lh /tmp/creux.bin
+docker exec essai-sobre du -h /tmp/creux.bin
 ```
 
 ```text
-0.0 Mo
-0.0 Mo
-0.0 Mo
-4.1kB (virtual 29.1MB)
+-rw-r--r--    1 root     root      500.0M Dec  8 23:05 /tmp/creux.bin
+0	/tmp/creux.bin
 ```
 
-Each container only costs its own layer. The `virtual` value adds the whole
-image, shared by the three: do not add it up.
+`ls` says 500 MB, `du` says zero: this sparse file uses nothing. To find what fills a disk, trust `du`.
 
-## 🚧 Exercise 5: a limit that limits nothing
-
-Ask for a 10 MB write layer, write 30 MB to it, then give an absurd value. Then
-set a bound another way:
+## 🧽 4. Free the space without recreating
 
 ```bash
-docker run --rm --storage-opt size=10m "$IMAGE" sh -c 'dd if=/dev/zero of=/bloc bs=1M count=30 2> /dev/null; du -m /bloc'
-docker run --rm --storage-opt size=abc "$IMAGE" true; echo "code: $?"
-docker run --rm --read-only --tmpfs /travail:size=10m "$IMAGE" sh -c 'dd if=/dev/zero of=/travail/bloc bs=1M count=30 2>&1 | grep dd:; touch /marque'
+docker exec essai-bavard rm /tmp/gros.bin
+docker ps --size --filter name=essai-bavard
 ```
 
 ```text
-30	/bloc
-code: 0
-dd: error writing '/travail/bloc': No space left on device
-touch: /marque: Read-only file system
+CONTAINER ID   IMAGE           COMMAND        CREATED                  STATUS                  PORTS     NAMES          SIZE
+dec0b2f6adec   alpine:3.24.3   "sleep 3600"   Less than a second ago   Up Less than a second             essai-bavard   8.19kB (virtual 9.11MB)
 ```
 
-On this engine, which stores its layers in the containerd image store with
-the overlayfs snapshotter, the option is accepted and has no effect: the 30 MB go through,
-and `abc` raises no error. A code 0 therefore does not prove that a limit
-applies, you have to try to exceed it. The read-only root and the tmpfs of a
-set size really bound what the container writes.
+Deleting the file inside the container is enough. The container was not recreated.
 
-## 🧹 Cleanup
+## 🗄️ 5. The overall view
 
 ```bash
-cd ~
-docker rm -f essai-supprime essai-copie essai-creux essai-part1 essai-part2 essai-part3 > /dev/null
-docker rmi essai-couches:1 > /dev/null
-docker builder prune -f > /dev/null
-rm -r ~/essai-couches
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker system df
 ```
 
 ```text
-0
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          13        2         3.121GB   1.634GB (52%)
+Containers      11        2         17.02MB   17.01MB (99%)
+Local Volumes   10        9         9.08GB    0B (0%)
+Build Cache     56        0         290.1MB   473.3kB
 ```
 
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
+Images, containers, volumes and build cache: `RECLAIMABLE` shows what could be recovered.
+
+## 🧹 Clean up
 
 ```bash
-exit
-dsoxlab reset internes-stockage-des-images
-dsoxlab check internes-stockage-des-images
+docker rm -f essai-sobre essai-bavard
 ```
 
-```text
-╭─ Result: internes-stockage-des-images ─╮
-│  0 / 100 pts                           │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests       │
-╰────────────────────────────────────────╯
-```
-
-0 out of 4: that is the expected result. The challenge is ready.
+The practice containers are gone, and their files with them.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: find which container fills the disk, and
-free the space without recreating it.
+Your turn: one of the three containers is filling the disk.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge internes-stockage-des-images
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run internes-stockage-des-images
-dsoxlab challenge internes-stockage-des-images
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check internes-stockage-des-images
 ```

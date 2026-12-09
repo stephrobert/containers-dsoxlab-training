@@ -1,224 +1,188 @@
-# Remettre une stack Compose en service depuis ses sauvegardes de nuit
+# Sauvegarder et restaurer une base
 
-La leçon sauvegarde une base, un volume et une configuration, puis les
-restaure. Ce cours montre cinq sauvegardes qui ont l'air bonnes : un échec
-caché par un tube, des fichiers oubliés, une archive coupée, une restauration
-qui change les propriétaires, et une base dont les rôles manquent.
-
-Vous travaillez dans `~/essai-coffre`, sur des volumes et des conteneurs
-`essai-*`. Le challenge utilise `/opt/lab-sauver-restaurer` : n'y touchez pas
-pendant le cours.
+Une sauvegarde ne vaut que si on a réussi à la restaurer. On fait ici les deux avec PostgreSQL.
 
 Page associée : [Sauvegarder et restaurer une application](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/sauvegarder-et-restaurer/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run compose-sauver-et-restaurer
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
-barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
-Remplissez un volume. **Gardez le même terminal jusqu'au nettoyage** : les
-variables n'existent que dans lui.
+Le lab prépare ses images et le dossier `/opt/lab-sauver-restaurer`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🌱 1. Une base avec un tableau et un rôle
 
 ```bash
-mkdir -p ~/essai-coffre && cd ~/essai-coffre
-export COMPOSE_PROGRESS=quiet
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker compose version --short
-PG=postgres:18.6-alpine3.24@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
-docker volume create essai-source > /dev/null
-docker run --rm -v essai-source:/v "$IMAGE" sh -c 'head -c 300000 /dev/urandom > /v/planche; echo prive > /v/note; chown 4242:4242 /v/note; chmod 600 /v/note; touch /v/.reglage'
+mkdir essai-sauvegarde
+cd essai-sauvegarde
+```
+
+Tout se passe dans un dossier d'essai.
+
+Une base PostgreSQL et son volume.
+
+```bash
+nano compose.yaml
+```
+
+```yaml
+services:
+  base:
+    image: postgres:18.6-alpine3.24@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    environment:
+      POSTGRES_PASSWORD: essai
+      POSTGRES_DB: jardin
+    volumes:
+      - donnees:/var/lib/postgresql
+volumes:
+  donnees:
+```
+
+```bash
+docker compose up -d
+sleep 8
+```
+
+```bash
+docker compose exec base psql -U postgres -d jardin -c "CREATE TABLE plantes (nom text); INSERT INTO plantes VALUES ('sauge'), ('menthe');"
+docker compose exec base psql -U postgres -d jardin -c "CREATE ROLE visiteur; GRANT SELECT ON plantes TO visiteur;"
 ```
 
 ```text
-5.6.1
+CREATE TABLE
+INSERT 0 2
+CREATE ROLE
+GRANT
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## 🚰 Exercice 1 : un échec caché par un tube
-
-Archivez un répertoire qui n'existe pas, à travers un tube, sans puis avec
-`pipefail` :
+## 💾 2. Sauvegarder la base et les rôles
 
 ```bash
-docker run --rm -v essai-source:/v:ro "$IMAGE" tar cz -C /v absent 2> /dev/null | cat > vide.tgz; echo "code: $?"
-set -o pipefail
-docker run --rm -v essai-source:/v:ro "$IMAGE" tar cz -C /v absent 2> /dev/null | cat > vide.tgz; echo "code: $?"
-set +o pipefail
-tar tzf vide.tgz | wc -l
+docker compose exec -T base pg_dump -U postgres -Fc jardin > jardin.dump
+docker compose exec -T base pg_dumpall -U postgres --roles-only > roles.sql
+ls -l
 ```
 
 ```text
-code: 0
-code: 1
-0
+total 12
+-rw-rw-r-- 1 ansible ansible  269 Dec  9 04:37 compose.yaml
+-rw-rw-r-- 1 ansible ansible 1455 Dec  9 04:37 jardin.dump
+-rw-rw-r-- 1 ansible ansible  795 Dec  9 04:37 roles.sql
 ```
 
-Le code d'un tube est celui de sa dernière commande : `cat` a réussi, et le
-fichier existe, vide de tout contenu. `set -o pipefail` rend l'échec visible.
-Mettez-le en tête de vos scripts de sauvegarde.
+`-Fc` produit le format de restauration de PostgreSQL. `-T` évite que le terminal abîme le fichier. Les **rôles** ne sont pas dans la sauvegarde de la base : il faut un second fichier.
 
-## 🙈 Exercice 2 : des fichiers oubliés
-
-Archivez avec `*`, puis avec `.` :
+## 🔎 3. Vérifier que le fichier se relit
 
 ```bash
-docker run --rm -v essai-source:/v:ro "$IMAGE" sh -c 'cd /v && tar cz *' > etoile.tgz
-tar tzf etoile.tgz | sort
-echo '--'
-(umask 077; docker run --rm -v essai-source:/v:ro "$IMAGE" tar cz -C /v . > complet.tgz)
-tar tzf complet.tgz | sort
-stat -c '%a %n' etoile.tgz complet.tgz
+docker compose exec -T base pg_restore --list < jardin.dump
 ```
 
 ```text
-note
-planche
---
-./
-./.reglage
-./note
-./planche
-664 etoile.tgz
-600 complet.tgz
+219; 1259 16385 TABLE public plantes postgres
+3476; 0 0 ACL public TABLE plantes postgres
+3469; 0 16385 TABLE DATA public plantes postgres
 ```
 
-Le shell n'inclut pas les fichiers cachés dans `*` : `.reglage` manque, sans
-erreur. `-C /v .` prend tout le répertoire. L'`umask` posé dans le sous-shell
-garde aussi l'archive privée.
-
-## 🪓 Exercice 3 : une archive coupée
-
-Coupez l'archive, comme le ferait un disque plein, puis faites de même avec une
-sauvegarde de base :
+Un fichier coupé provoquerait une erreur ici ou à la restauration.
 
 ```bash
-head -c 200000 complet.tgz > coupe.tgz
-gzip -t coupe.tgz 2>&1 | grep -o 'unexpected end of file'
-docker run -d --name essai-base -e POSTGRES_PASSWORD=demo "$PG" > /dev/null
-until docker exec essai-base psql -U postgres -h 127.0.0.1 -c 'select 1' > /dev/null 2>&1; do sleep 1; done
-docker exec essai-base psql -U postgres -q -c 'create table t as select i, md5(i::text) from generate_series(1,20000) i'
-docker exec essai-base pg_dump -U postgres -Fc postgres > complet.dump
-head -c 100000 complet.dump > coupe.dump
-docker exec -i essai-base pg_restore --list < coupe.dump | grep -c 'TABLE DATA'
-docker exec -i essai-base pg_restore -f /dev/null < coupe.dump > /dev/null 2>&1; echo "coupe: $?"
-docker exec -i essai-base pg_restore -f /dev/null < complet.dump; echo "complet: $?"
+head -c 500 jardin.dump > coupe.dump
+docker compose exec -T base pg_restore -f /dev/null < coupe.dump
 ```
 
 ```text
-unexpected end of file
-1
-coupe: 1
-complet: 0
+pg_restore: error: could not read from input file: end of file
 ```
 
-`gzip -t` voit la coupure. `pg_restore --list` ne la voit pas : la table des
-matières est au début du fichier, et elle est intacte. Faire lire l'archive
-entière, avec `-f /dev/null`, la révèle sans rien restaurer.
+`-f /dev/null` relit tout sans rien restaurer. Voici ce que donne une sauvegarde incomplète.
 
-## 👤 Exercice 4 : une restauration qui change les propriétaires
-
-Restaurez dans un volume déjà occupé, puis dans un volume neuf sans être root :
+## 💥 4. Tout perdre
 
 ```bash
-docker volume create essai-occupe > /dev/null
-docker run --rm -v essai-occupe:/v "$IMAGE" touch /v/ancien
-docker run --rm -i -v essai-occupe:/v "$IMAGE" tar xz -C /v < complet.tgz
-docker run --rm -v essai-occupe:/v "$IMAGE" sh -c 'ls -A /v; stat -c "%u:%g" /v/note'
-docker volume create essai-simple > /dev/null
-docker run --rm -v essai-simple:/v "$IMAGE" chown 1001 /v
-docker run --rm -i --user 1001 -v essai-simple:/v "$IMAGE" tar xz -C /v < complet.tgz; echo "code: $?"
-docker run --rm -v essai-simple:/v "$IMAGE" stat -c '%u:%g' /v/note
+docker compose down -v
+docker compose up -d
+sleep 8
+```
+
+`-v` supprime le volume.
+
+## ♻️ 5. Restaurer, rôles d'abord
+
+```bash
+docker compose exec -T base psql -U postgres -q < roles.sql
+docker compose exec -T base pg_restore -U postgres -d jardin < jardin.dump
 ```
 
 ```text
-.reglage
-ancien
-note
-planche
-4242:4242
-code: 0
-1001:0
+ERROR:  role "postgres" already exists
 ```
 
-`tar` ajoute sans effacer : `ancien` est mêlé aux fichiers restaurés. Restaurez
-dans un volume vide. Sans root, l'extraction réussit aussi, mais `note`
-n'appartient plus à 4242 : l'application d'origine ne pourra plus la lire.
-
-## 🎭 Exercice 5 : une base sans ses rôles
-
-Donnez un droit à un rôle, sauvegardez, puis restaurez dans un serveur neuf :
+L'erreur `role "postgres" already exists` est normale. Les droits ont besoin que le rôle existe déjà.
 
 ```bash
-docker exec essai-base psql -U postgres -q -c 'create role lecteur' -c 'grant select on t to lecteur'
-docker exec essai-base pg_dump -U postgres -Fc postgres > droits.dump
-docker run -d --name essai-cible -e POSTGRES_PASSWORD=demo "$PG" > /dev/null
-until docker exec essai-cible psql -U postgres -h 127.0.0.1 -c 'select 1' > /dev/null 2>&1; do sleep 1; done
-docker exec -i essai-cible pg_restore -U postgres -d postgres < droits.dump 2>&1 | grep -o 'role "lecteur" does not exist'
-docker exec essai-cible psql -U postgres -Atc 'select count(*) from t'
-docker exec essai-base pg_dumpall -U postgres --roles-only | grep 'CREATE ROLE lecteur'
+docker compose exec base psql -U postgres -d jardin -c "SET ROLE visiteur; SELECT * FROM plantes;"
 ```
 
 ```text
-role "lecteur" does not exist
-20000
-CREATE ROLE lecteur;
+SET
+  nom
+--------
+ sauge
+ menthe
+(2 rows)
 ```
 
-Les 20 000 lignes sont là, mais le droit n'a pas pu être rendu : `pg_dump` ne
-sauvegarde pas les rôles, qui appartiennent au serveur. `pg_dumpall
---roles-only` les donne. Cette sortie contient les empreintes des mots de passe
-: protégez-la comme le reste.
+Les données et le droit de lecture sont revenus.
+
+## 📁 6. Et les fichiers d'un volume
+
+```bash
+docker compose stop
+docker run --rm -v essai-sauvegarde_donnees:/source:ro -v ~/essai-sauvegarde:/cible alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a tar czf /cible/volume.tar.gz -C /source .
+ls -l volume.tar.gz
+```
+
+```text
+-rw-r--r-- 1 root root 6933649 Dec  9 04:37 volume.tar.gz
+```
+
+On arrête d’abord la base : copier ses fichiers pendant qu’elle écrit donne une copie inutilisable. Un conteneur de passage lit ensuite le volume et en fait une archive. Pour la restaurer : `tar xzf` dans l'autre sens, sans `:ro`.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker rm -f -v essai-base essai-cible > /dev/null
-docker volume rm essai-source essai-occupe essai-simple > /dev/null
-rm -r ~/essai-coffre
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker network ls --format '{{.Name}}' | grep -c '^essai-'
-docker volume ls --format '{{.Name}}' | grep -c '^essai-'
+docker compose down -v
+cd
+rm -rf essai-sauvegarde
 ```
 
-```text
-0
-0
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset compose-sauver-et-restaurer
-dsoxlab check compose-sauver-et-restaurer
-```
-
-```text
-╭─ Résultat : compose-sauver-et-restaurer ─╮
-│  0 / 100 pts                             │
-│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests         │
-╰──────────────────────────────────────────╯
-```
-
-0 sur 5 : c'est le résultat attendu. Le challenge est prêt.
+La stack, le volume et le dossier d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : un herbier perdu, à remettre en service depuis ses
-sauvegardes de nuit. L'une d'elles est coupée.
+À vous : une machine perdue, des sauvegardes de nuit, et toutes ne sont pas bonnes.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge compose-sauver-et-restaurer
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run compose-sauver-et-restaurer
-dsoxlab challenge compose-sauver-et-restaurer
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check compose-sauver-et-restaurer
 ```

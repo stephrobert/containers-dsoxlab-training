@@ -1,209 +1,122 @@
-# Remove an unnecessary Docker grant
+# Remove an account's access to Docker
 
-The lesson removes an account from the group and looks for the other ways. This
-course adds the traps of the removal: a command that takes away too much, a
-forgotten primary group, an equivalent `sudo` rule, a socket that changed
-group, and a permission open to all.
-
-You work on the `essai-un` and `essai-deux` accounts, created then removed
-here. The challenge uses `dsoxlab-auditor`: do not touch it, and do not remove
-your own access.
+Whoever can talk to the daemon can become **root** on the machine. That access goes through the `/run/docker.sock` file.
 
 Related page: [Remove direct access to the Docker daemon](https://www.stephane-robert.info/en/docs/docker/remove-direct-access-to-the-docker-daemon/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run securite-groupe-docker
 ```
 
-You are connected to `docker.lab`, where the engine runs. The `acces` function
-really tries to reach the engine under an account. **Keep the same terminal
-until the cleanup**: the variables only exist in it.
+The lab prepares a `dsoxlab-auditor` account. It belongs to the challenge: **do not touch it during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 👤 1. A practice account in the docker group
 
 ```bash
-mkdir -p ~/essai-acces-groupe && cd ~/essai-acces-groupe
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-sudo useradd -m essai-un && sudo useradd -m essai-deux && sudo groupadd essai-equipe
-sudo usermod -aG docker,essai-equipe essai-un
-acces() { sudo -n -u "$1" docker ps -q > /dev/null 2>&1 && echo "$1 : acces" || echo "$1 : refuse"; }
-acces essai-un; acces essai-deux
+sudo useradd -m essai-un
+sudo usermod -aG docker essai-un
+id essai-un
 ```
 
 ```text
-29.9.2
-essai-un : acces
-essai-deux : refuse
+uid=1002(essai-un) gid=1002(essai-un) groups=1002(essai-un),989(docker)
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
+`-aG` **adds** a group. Without the `a`, every other group would be removed.
 
-## 🧹 Exercise 1: a command that takes away too much
-
-Remove the account from the group by rewriting the list, then by removing only
-it:
+## ⚠️ 2. What this access allows
 
 ```bash
-sudo usermod -G docker essai-un; id -nG essai-un
-sudo usermod -aG essai-equipe essai-un
+sudo -u essai-un docker run --rm -v /etc:/hote:ro alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a head -n 1 /hote/shadow
+```
+
+```text
+root:*:20787:0:99999:7:::
+```
+
+With no `sudo` of its own, this account reads the machine password file.
+
+## ➖ 3. Remove the group
+
+```bash
 sudo gpasswd -d essai-un docker
-id -nG essai-un
-acces essai-un
+sudo -u essai-un docker ps
 ```
 
 ```text
-essai-un docker
 Removing user essai-un from group docker
-essai-un essai-equipe
-essai-un : refuse
+permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
 ```
 
-`usermod -G` without `-a` replaces the whole list: the account lost
-`essai-equipe` and nothing said so. `gpasswd -d` removes a single group and
-leaves the others.
+`gpasswd -d` removes a single group. A session already open keeps its old rights until logout.
 
-## 🪪 Exercise 2: a forgotten primary group
-
-Give `docker` as primary group, then look for the account in the group:
+## 🚪 4. Another door: the ACL
 
 ```bash
-sudo usermod -g docker essai-un
-grep '^docker:' /etc/group | grep -c essai-un
-acces essai-un
-id -gn essai-un
-sudo usermod -g essai-un essai-un
-acces essai-un
+sudo setfacl -m u:essai-un:rw /run/docker.sock
+sudo -u essai-un docker ps
+getfacl /run/docker.sock
 ```
 
 ```text
-0
-essai-un : acces
-docker
-essai-un : refuse
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+getfacl: Removing leading '/' from absolute path names
+# file: run/docker.sock
+# owner: root
+# group: docker
+user::rw-
+user:essai-un:rw-
+group::rw-
+mask::rw-
+other::---
 ```
 
-The account is not in the group's line, and it has the access: the primary
-group is written in `/etc/passwd`. Query `id`, never the groups file alone.
+An **ACL** is a right given to one account on a file. The account left the group, yet still gets in.
 
-## 🎫 Exercise 3: an equivalent sudo rule
-
-Allow `essai-deux` to run `docker` through `sudo`, and read a file reserved for
-root:
+## 🔒 5. Close that door too
 
 ```bash
-echo 'essai-deux ALL=(root) NOPASSWD: /usr/bin/docker' | sudo tee /etc/sudoers.d/essai > /dev/null
-acces essai-deux
-sudo -n -u essai-deux sudo -n docker run --rm -v /etc:/e:ro "$IMAGE" head -c 5 /e/shadow; echo
-sudo -l -U essai-deux | tail -1
-sudo rm /etc/sudoers.d/essai
+sudo setfacl -x u:essai-un /run/docker.sock
+sudo -u essai-un docker ps
 ```
 
 ```text
-essai-deux : refuse
-root:
-    (root) NOPASSWD: /usr/bin/docker
+permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
 ```
 
-The account is refused on the socket, and yet it reads `/etc/shadow`. A `sudo`
-rule on `docker` is worth the group. `sudo -l -U` shows them: add this reading
-to any access removal.
-
-## 🔌 Exercise 4: a socket that changed group
-
-Give the socket to another group, of which the account is a member:
+## 🧹 Clean up
 
 ```bash
-sudo chgrp essai-equipe /run/docker.sock
-sudo usermod -aG essai-equipe essai-deux
-id -nG essai-deux
-acces essai-deux
-stat -c '%G %a' /run/docker.sock
-sudo chgrp docker /run/docker.sock
-acces essai-deux
+sudo userdel -r essai-un
+ls -l /run/docker.sock
 ```
 
-```text
-essai-deux essai-equipe
-essai-deux : acces
-essai-equipe 660
-essai-deux : refuse
-```
-
-No mention of `docker` in the account's groups, and the access is there. The
-group's name does not matter, the one the socket carries does. Look at the
-socket before the accounts.
-
-## 🌍 Exercise 5: a permission open to all
-
-Open the socket to everyone, as many online answers suggest:
-
-```bash
-sudo chmod 666 /run/docker.sock
-acces essai-un; acces essai-deux
-systemctl cat docker.socket | grep -E 'Socket(Mode|Group)'
-sudo chmod 660 /run/docker.sock
-acces essai-deux
-sudo -n -u essai-deux curl -s --unix-socket /run/docker.sock http://localhost/_ping; echo "code: $?"
-```
-
-```text
-essai-un : acces
-essai-deux : acces
-SocketMode=0660
-SocketGroup=docker
-essai-deux : refuse
-code: 7
-```
-
-Every account of the machine had the equivalent of root, including those of
-services. The lasting setting is in the `docker.socket` systemd unit: that is
-where to check that nobody wrote 0666. The last try checks the refusal without
-going through `docker`.
-
-## 🧹 Cleanup
-
-```bash
-cd ~
-sudo userdel -r essai-un 2> /dev/null; sudo userdel -r essai-deux 2> /dev/null; sudo groupdel essai-equipe
-stat -c '%G %a' /run/docker.sock
-rm -rf ~/essai-acces-groupe
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-```
-
-```text
-docker 660
-0
-```
-
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
-
-```bash
-exit
-dsoxlab reset securite-groupe-docker
-dsoxlab check securite-groupe-docker
-```
-
-```text
-╭─ Result: securite-groupe-docker ──╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/2 tests  │
-╰───────────────────────────────────╯
-```
-
-0 out of 2: that is the expected result. The challenge is ready.
+The practice account is gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: an account to keep, and a privilege to remove
-for good.
+Your turn: an account whose job is done can still reach the daemon.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge securite-groupe-docker
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run securite-groupe-docker
-dsoxlab challenge securite-groupe-docker
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check securite-groupe-docker
 ```

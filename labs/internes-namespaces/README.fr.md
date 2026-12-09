@@ -1,217 +1,158 @@
-# Un namespace est une vue, pas un mur
+# De quoi un conteneur est-il isolé ?
 
-La leçon compare les namespaces d'un conteneur à ceux de la machine. Ce cours
-s'en sert pour travailler : un même processus avec deux numéros, deux
-conteneurs qui partagent une vue, des outils de la machine dans le réseau d'un
-conteneur, une liste de processus qui ment, et un namespace créé sans Docker.
-
-Vous travaillez sur des conteneurs `essai-*`. Le challenge porte sur
-`cloisonne` et `indiscret` : n'y touchez pas pendant le cours.
+Un conteneur est un processus ordinaire qui voit une partie de la machine. Vous allez regarder les cloisons une par une, sur un conteneur d'essai.
 
 Page associée : [Namespaces et cgroups : mesurer l'isolation d'un conteneur](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/sous-le-capot/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run internes-namespaces
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. `pid` rend le numéro,
-sur la machine, du premier processus d'un conteneur. **Gardez le même terminal
-jusqu'au nettoyage** : les variables n'existent que dans lui.
+Le lab prépare le conteneur `cloisonne`. Il sert au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 👀 1. Ce que le conteneur voit
 
 ```bash
-mkdir -p ~/essai-vue && cd ~/essai-vue
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-pid() { docker inspect -f '{{.State.Pid}}' "$1"; }
+docker run -d --name essai-cloison alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 4321
+docker exec essai-cloison ps
 ```
 
 ```text
-29.9.2
+7227b8f1e891...
+PID   USER     TIME  COMMAND
+    1 root      0:00 sleep 4321
+    7 root      0:00 ps
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 25
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
+Dans le conteneur, `sleep` a le PID 1 et il n'y a presque rien d'autre. Un PID est le numéro d'un processus.
 
-## 🔢 Exercice 1 : un processus, deux numéros
-
-Lancez un conteneur, ajoutez-lui un second processus, et lisez ce que le noyau
-sait de ce dernier :
+## 🔭 2. Ce que la machine voit
 
 ```bash
-docker run -d --init --name essai-a "$IMAGE" sleep 600 > /dev/null
-docker exec -d essai-a sleep 601; sleep 1
-P=$(pgrep -f '^sleep 601')
-sudo awk '/NSpid/ {print NF-1 " numeros, le dernier est " $NF}' /proc/$P/status
-docker exec essai-a pgrep -f '^sleep 601'
-[ "$(sudo awk '/NSpid/ {print $2}' /proc/$P/status)" = "$P" ] && echo 'le premier est celui de la machine'
-for n in pid mnt net; do [ "$(sudo readlink /proc/$P/ns/$n)" = "$(sudo readlink /proc/$(pid essai-a)/ns/$n)" ] && echo "$n : le meme que le processus principal"; done
+ps -ef | grep 'sleep 4321' | grep -v grep
 ```
 
 ```text
-2 numeros, le dernier est 8
-8
-le premier est celui de la machine
-pid : le meme que le processus principal
-mnt : le meme que le processus principal
-net : le meme que le processus principal
+root        9287    9260 18 23:05 ?        00:00:00 sleep 4321
 ```
 
-La ligne `NSpid` donne les deux numéros du même processus, celui de la machine
-puis celui du conteneur. `docker exec` ne crée pas de nouvel espace : il entre
-dans ceux qui existent.
-
-## 👯 Exercice 2 : deux conteneurs, une seule vue
-
-Donnez à un conteneur la vue des processus d'un autre, puis son réseau :
+Le même processus existe sur la machine, avec un autre numéro (la deuxième colonne). L'isolation ne joue que dans un sens.
 
 ```bash
-docker run --rm --pid container:essai-a "$IMAGE" ps -o args | grep '^sleep'
-docker run --rm --pid container:essai-a "$IMAGE" sh -c 'kill -9 $(pgrep -f "^sleep 601")'
-docker exec essai-a pgrep -f '^sleep 601' || echo 'le voisin l a tue'
-[ "$(docker run --rm --network container:essai-a "$IMAGE" hostname)" = "$(docker exec essai-a hostname)" ] && echo 'meme nom de machine'
-docker run --rm --network container:essai-a "$IMAGE" sh -c 'ps -o args | grep -c "^sleep"'
+docker top essai-cloison
 ```
 
 ```text
-sleep 600
-sleep 601
-le voisin l a tue
-meme nom de machine
-0
+UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
+root                9287                9260                15                  23:05               ?                   00:00:00            sleep 4321
 ```
 
-Partager les processus donne aussi le pouvoir de les tuer, si l'utilisateur est
-le même. Partager le réseau ne partage pas les processus : le dernier compte
-vaut zéro. Chaque type se partage à part.
+`docker top` donne ce numéro directement, dans la colonne `PID`.
 
-## 🧰 Exercice 3 : les outils de la machine, le réseau du conteneur
-
-Entrez dans le seul réseau du conteneur avec `nsenter` :
+## 🧱 3. Lire les cloisons
 
 ```bash
-sudo nsenter -t $(pid essai-a) -n ip -br link | awk '{sub(/@.*/, "", $1); print $1}'
-sudo nsenter -t $(pid essai-a) -n hostname
-sudo nsenter -t $(pid essai-a) -n -u hostname | wc -c
-docker exec essai-a ss -tln 2>&1 | grep -o 'executable file not found'
-sudo nsenter -t $(pid essai-a) -n ss -tln | wc -l
+sudo ls -l /proc/$(pgrep -f 'sleep 4321')/ns
 ```
 
 ```text
+lrwxrwxrwx 1 root root 0 Dec  8 23:05 net -> net:[4026532372]
+lrwxrwxrwx 1 root root 0 Dec  8 23:05 pid -> pid:[4026532370]
+lrwxrwxrwx 1 root root 0 Dec  8 23:05 uts -> uts:[4026532367]
+```
+
+Chaque cloison s'appelle un **namespace**. Le numéro entre crochets l'identifie. `$(pgrep -f ...)` retrouve le PID à votre place.
+
+```bash
+sudo ls -l /proc/1/ns
+```
+
+```text
+lrwxrwxrwx 1 root root 0 Dec  8 23:05 net -> net:[4026531840]
+lrwxrwxrwx 1 root root 0 Dec  8 23:03 pid -> pid:[4026531836]
+lrwxrwxrwx 1 root root 0 Dec  8 23:05 uts -> uts:[4026531838]
+```
+
+Ce sont celles du premier processus de la machine. Pour `net`, `pid` et `uts`, les numéros diffèrent : le conteneur a les siennes.
+
+## 🏷️ 4. Son propre nom de machine
+
+```bash
+hostname
+docker exec essai-cloison hostname
+```
+
+```text
+docker.lab
+7227b8f1e891
+```
+
+C'est la cloison `uts` : le conteneur porte son identifiant comme nom de machine.
+
+## 🌐 5. Retirer une cloison
+
+```bash
+docker run --rm --network host alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a hostname
+docker run --rm --network host alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a ls /sys/class/net
+```
+
+```text
+docker.lab
+br-e3f96b725201
+docker0
+enp1s0
 lo
-eth0
-docker.lab
-13
-executable file not found
-1
+veth277f223
 ```
 
-La commande `ss` n'est pas dans l'image. `nsenter -n` prend celle de la machine
-et la fait travailler dans le réseau du conteneur, sans rien y installer. Le
-nom affiché reste `docker.lab` tant que l'on n'entre pas aussi dans l'espace du
-nom, avec `-u` : il fait alors 12 caractères, et un saut de ligne.
+`--network host` supprime la cloison réseau : le conteneur voit les cartes réseau de la machine. Chaque cloison retirée donne un accès de plus.
 
-## 🪞 Exercice 4 : une liste de processus qui ment
-
-Entrez dans la vue des processus du conteneur, sans puis avec ses fichiers :
+## 👤 6. Qui est root ?
 
 ```bash
-N=$(sudo nsenter -t $(pid essai-a) -p ps -e | wc -l)
-[ "$N" -gt 50 ] && echo 'sans ses fichiers : toute la machine'
-sudo nsenter -t $(pid essai-a) -p -m ps -o args
-sudo nsenter -t $(pid essai-a) -p kill -0 $(pid essai-a) 2>&1 | grep -o 'No such process'
+docker exec essai-cloison id -u
+ps -o user= -p $(pgrep -f 'sleep 4321')
 ```
 
 ```text
-sans ses fichiers : toute la machine
-COMMAND
-/sbin/docker-init -- sleep 600
-sleep 600
-ps -o args
-No such process
+0
+root
 ```
 
-`ps` ne demande rien au noyau : il lit `/proc`. Dans le premier cas, c'est
-encore le `/proc` de la machine, donc la liste est fausse. La dernière ligne le
-prouve : le numéro affiché n'existe pas dans cet espace. Il faut entrer aussi
-dans les montages, avec `-m`.
-
-## 🛠️ Exercice 5 : un namespace sans Docker
-
-Créez des espaces à la main, d'abord un nom de machine, puis une vue des
-processus :
-
-```bash
-sudo unshare --uts sh -c 'hostname essai-nom; hostname'; hostname
-sudo unshare --pid sh -c 'ls / > /dev/null; ls / > /dev/null' 2>&1 | grep -o 'Cannot fork'
-sudo unshare --pid --fork --mount-proc sh -c 'echo "je suis $$"; ps -e -o comm= | sort | uniq | head -3'
-touch garde
-sudo unshare --uts="$PWD/garde" hostname essai-garde
-sudo nsenter --uts="$PWD/garde" hostname
-sudo umount garde
-sudo nsenter --uts="$PWD/garde" hostname 2>&1 | grep -o 'Invalid argument'
-```
-
-```text
-essai-nom
-docker.lab
-Cannot fork
-je suis 1
-head
-ps
-sh
-essai-garde
-Invalid argument
-```
-
-Docker ne fait rien de plus que ces appels au noyau. `Cannot fork` est l'erreur
-à connaître : dans une vue de processus, le premier enfant devient le numéro 1,
-et quand il finit, plus rien ne peut y naître. `--fork` lui donne un shell qui
-dure. Un espace disparaît avec son dernier processus, sauf si un fichier le
-retient.
+`0` dans le conteneur, et `root` sur la machine : par défaut, c'est le même utilisateur. D'où l'intérêt de ne pas lancer ses services en root.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker ps -aq --filter name=essai- | xargs docker rm -f > /dev/null
-rm -rf ~/essai-vue
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker rm -f essai-cloison
 ```
 
-```text
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset internes-namespaces
-dsoxlab check internes-namespaces
-```
-
-```text
-╭─ Résultat : internes-namespaces ──╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
-╰───────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
+Le conteneur d'essai a disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : trois identités à relever, et un conteneur qui
-regarde chez les autres.
+À vous : dire précisément de quoi un conteneur est isolé, et de quoi il ne l'est pas.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge internes-namespaces
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run internes-namespaces
-dsoxlab challenge internes-namespaces
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check internes-namespaces
 ```

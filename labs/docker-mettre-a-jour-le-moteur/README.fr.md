@@ -1,198 +1,175 @@
-# Monter le moteur sans que la passerelle s'en aperçoive
+# Mettre à jour Docker sans arrêter les conteneurs
 
-La leçon sauvegarde, active `live-restore` et monte la version. Ce cours
-prépare la montée sans rien changer : lire une version, la comparer, simuler,
-savoir si un conteneur a été relancé, et reconnaître qui le fait tourner.
-
-Vous n'installez rien : toutes les commandes sur les paquets sont des lectures
-ou des simulations. Le challenge porte sur `passerelle-sms` et son volume : n'y
-touchez pas.
+Mettre à jour le moteur redémarre le démon. Avec **live-restore**, les conteneurs continuent de tourner pendant ce temps.
 
 Page associée : [Mettre à jour le moteur et sauvegarder sa configuration](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/mettre-a-jour-le-moteur/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run docker-mettre-a-jour-le-moteur
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. Sa version est celle de
-départ du lab. **Gardez le même terminal jusqu'au nettoyage** : les variables
-n'existent que dans lui.
+Le lab prépare un moteur plus ancien et un service qui tourne. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🔭 1. Voir les versions
 
 ```bash
-mkdir -p ~/essai-montee && cd ~/essai-montee
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
+docker version
 ```
 
 ```text
-29.8.2
+Client: Docker Engine - Community
+ Version:           29.9.2
+Server: Docker Engine - Community
+  Version:          29.9.2
+  Version:          v2.4.2
+  Version:          1.5.2
+  Version:          0.19.0
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.8.2, la version de départ du lab, sur Debian 13, le 25
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## 🔢 Exercice 1 : lire une version
-
-Demandez la version installée, celle que le dépôt propose, et les composants :
-
 ```bash
-apt-cache policy docker-ce | sed -n '2,3p'
-apt-cache madison docker-ce | awk '{print $3}' | grep -c '^5:29\.'
-dpkg -S /usr/bin/docker /usr/bin/dockerd /usr/bin/containerd
-docker version --format 'client {{.Client.Version}}, serveur {{.Server.Version}}'
+apt-cache madison docker-ce | head -n 3
 ```
 
 ```text
-  Installed: 5:29.8.2-1~debian.13~trixie
-  Candidate: 5:29.10.1-1~debian.13~trixie
-39
-docker-ce-cli: /usr/bin/docker
-docker-ce: /usr/bin/dockerd
-containerd.io: /usr/bin/containerd
-client 29.8.2, serveur 29.8.2
+ docker-ce | 5:29.10.1-1~debian.13~trixie | https://download.docker.com/linux/debian trixie/stable amd64 Packages
+ docker-ce | 5:29.10.0-1~debian.13~trixie | https://download.docker.com/linux/debian trixie/stable amd64 Packages
+ docker-ce | 5:29.9.3-1~debian.13~trixie | https://download.docker.com/linux/debian trixie/stable amd64 Packages
 ```
 
-Installer sans nommer de version prend le candidat, donc la plus récente. Le
-client, le démon et containerd viennent de trois paquets différents : monter
-l'un ne monte pas les autres. Le préfixe `5:` et le suffixe font partie de la
-version à écrire.
+La deuxième colonne est le nom exact d'une version, celui qu'`apt` attend. La plus récente est en haut : ce n'est pas forcément celle qu'on veut.
 
-## ⚖️ Exercice 2 : comparer deux versions
-
-Cherchez la plus récente de deux versions, de trois façons :
+## 📌 2. Bloquer les paquets
 
 ```bash
-printf '29.9.2\n29.10.0\n' | sort | tail -1
-printf '29.9.2\n29.10.0\n' | sort -V | tail -1
-dpkg --compare-versions 29.9.2 lt 29.10.0 && echo '29.9.2 est plus ancienne'
-dpkg --compare-versions 5:29.9.2-1 gt 29.10.0-1 && echo 'et pourtant 5:29.9.2-1 gagne'
+sudo apt-mark hold curl
+apt-mark showhold
+sudo apt-mark unhold curl
 ```
 
 ```text
-29.9.2
-29.10.0
-29.9.2 est plus ancienne
-et pourtant 5:29.9.2-1 gagne
+curl set on hold.
+containerd.io
+curl
+docker-buildx-plugin
+docker-ce
+docker-ce-cli
+docker-ce-rootless-extras
+docker-compose-plugin
+Canceled hold on curl.
 ```
 
-Un tri de texte se trompe, `sort -V` non. Le dernier résultat surprend : le
-nombre devant les deux-points, l'époque, passe avant tout le reste. Comparez
-toujours des versions complètes, telles que le paquet les porte.
+`hold` empêche la mise à jour d'un paquet, `unhold` lève le blocage. On s'entraîne sur `curl` pour ne pas toucher à ceux de Docker.
 
-## 🧪 Exercice 3 : simuler
-
-Demandez à `apt-get` ce qu'il ferait, pour une version qui existe et une qui
-n'existe pas :
+## 🧪 3. Simuler avant d'agir
 
 ```bash
-CIBLE=$(apt-cache madison docker-ce | awk 'NR==1{print $3}')
-apt-get -s install "docker-ce=$CIBLE" 2>&1 | grep -E 'held packages will be changed|upgraded'
-apt-get -s install docker-ce=1.2.3 2>&1 | grep -o "Version '1.2.3' for 'docker-ce' was not found"
-apt-mark showhold | wc -l
-docker version --format '{{.Server.Version}}'
+apt-get -s install docker-ce
 ```
 
 ```text
 The following held packages will be changed:
 The following packages will be upgraded:
 1 upgraded, 0 newly installed, 0 to remove and 5 not upgraded.
-Version '1.2.3' for 'docker-ce' was not found
-6
-29.8.2
+Inst docker-ce [5:29.9.2-1~debian.13~trixie] (5:29.10.1-1~debian.13~trixie Docker CE:trixie [amd64])
 ```
 
-`-s` n'installe rien, et n'exige pas d'être root. La simulation annonce déjà
-que des paquets retenus changeraient : c'est le moment de le découvrir. Comptez
-les paquets retenus avant, pour retrouver le même nombre après.
+`-s` simule : rien n'est installé. Un paquet bloqué est signalé. Pour une version précise, écrivez `docker-ce=NOM_EXACT`, et de même pour `docker-ce-cli`, après `unhold`.
 
-## 🕰️ Exercice 4 : savoir si un conteneur a été relancé
-
-Relancez un conteneur à la main, puis tuez son processus, et relisez trois
-champs :
+## 💾 4. Sauvegarder la configuration
 
 ```bash
-docker run -d --init --restart unless-stopped --name essai-temoin "$IMAGE" sleep 600 > /dev/null
-lit() { docker inspect essai-temoin --format '{{.State.Pid}} {{.State.StartedAt}} {{.RestartCount}}'; }
-A=$(lit); docker restart --timeout 1 essai-temoin > /dev/null; B=$(lit)
-sudo kill -9 "$(docker inspect essai-temoin --format '{{.State.Pid}}')"; sleep 2; C=$(lit)
-echo "compteurs : ${A##* } ${B##* } ${C##* }"
-[ "${A%% *}" = "${B%% *}" ] && echo 'meme processus' || echo 'processus change apres restart'
+mkdir essai-demon
+cd essai-demon
+```
+
+Tout se passe dans un dossier d'essai.
+
+```bash
+sudo cp /etc/docker/daemon.json . 2>/dev/null; ls
+```
+
+## 🛟 5. Activer live-restore
+
+Si votre `daemon.json` contient déjà des réglages, **ajoutez** la ligne sans effacer les autres.
+
+```bash
+nano essai.json
+```
+
+```json
+{
+  "live-restore": true
+}
+```
+
+```bash
+sudo cp essai.json /etc/docker/daemon.json
+sudo systemctl reload docker
+sleep 2
+docker info
 ```
 
 ```text
-compteurs : 0 0 1
-processus change apres restart
+ Live Restore Enabled: true
 ```
 
-Un `docker restart` ne compte pas dans `RestartCount` : seul un redémarrage par
-la politique y entre. Un compteur à zéro ne prouve donc rien. Relevez le PID et
-l'heure de démarrage avant l'intervention, et comparez-les après.
+`reload` relit ce réglage sans redémarrer.
 
-## 🧬 Exercice 5 : reconnaître qui le fait tourner
-
-Remontez du processus du conteneur à son parent :
+## 💓 6. Prouver que le conteneur survit
 
 ```bash
-PERE=$(ps -o ppid= -p "$(docker inspect essai-temoin --format '{{.State.Pid}}')" | tr -d ' ')
-ps -o comm= -p "$PERE"
-ps -o ppid= -p "$PERE" | tr -d ' '
-docker info --format 'live-restore={{.LiveRestoreEnabled}}'
+docker run -d --name essai-temoin alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 600
+sleep 5
+sudo systemctl reset-failed docker
+sudo systemctl restart docker
+sleep 3
+docker ps --filter name=essai-temoin
 ```
 
 ```text
-containerd-shim
-1
-live-restore=false
+2c9c57cd2ce1...
+CONTAINER ID   IMAGE           COMMAND       CREATED         STATUS         PORTS     NAMES
+2c9c57cd2ce1   alpine:3.24.3   "sleep 600"   9 seconds ago   Up 9 seconds             essai-temoin
 ```
 
-Le parent est `containerd-shim`, lui-même rattaché au processus 1 : le démon
-Docker n'est pas dans la chaîne. C'est pourquoi un conteneur **peut** survivre
-à son arrêt. S'il meurt quand même, c'est que le démon l'arrête exprès, ce que
-`live-restore` change.
+`STATUS` compte toujours depuis le premier démarrage : le conteneur n'a pas été arrêté. **Ne redémarrez jamais le démon sans live-restore actif** sur une machine qui porte un service à ne pas couper.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker rm -f essai-temoin > /dev/null
-rm -rf ~/essai-montee
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker rm -f essai-temoin
+if [ -f daemon.json ]; then sudo cp daemon.json /etc/docker/; else sudo rm /etc/docker/daemon.json; fi
+sudo systemctl reload docker
+cd
+rm -rf essai-demon
 ```
 
-```text
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset docker-mettre-a-jour-le-moteur
-dsoxlab check docker-mettre-a-jour-le-moteur
-```
-
-```text
-╭─ Résultat : docker-mettre-a-jour-le-moteur ─╮
-│  0 / 100 pts                                │
-│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests            │
-╰─────────────────────────────────────────────╯
-```
-
-0 sur 5 : c'est le résultat attendu. Le challenge est prêt.
+La configuration d'origine est revenue, le conteneur et le dossier d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : une version exacte à atteindre, et une passerelle qui
-ne doit rien sentir.
+À vous : monter le moteur à une version précise sans arrêter le service.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge docker-mettre-a-jour-le-moteur
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run docker-mettre-a-jour-le-moteur
-dsoxlab challenge docker-mettre-a-jour-le-moteur
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check docker-mettre-a-jour-le-moteur
 ```

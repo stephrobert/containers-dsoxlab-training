@@ -1,225 +1,138 @@
-# Use a read-only container root filesystem
+# Freeze a container's filesystem
 
-The lesson lists a service's writes, freezes its root and bounds its tmpfs
-mounts. This course looks at what read-only lets through and what it breaks
-without saying so: places that are still writable, a bypassed `noexec`, a tmpfs
-that hides files, a tmpfs full of empty files, and a write lost silently.
-
-You work on `essai-*` containers. The challenge uses the `worker` of its
-project: do not touch it during the course.
+If a program is hacked, it cannot install anything on a **read-only** system. Open for writing only the folders it needs.
 
 Related page: [Read-only root filesystem, and a shutdown without data loss](https://www.stephane-robert.info/en/docs/docker/use-a-read-only-root-filesystem-and-stop-without-data-loss/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run container-systeme-en-lecture-seule
 ```
 
-You are connected to `docker.lab`, where the engine runs. **Keep the same
-terminal until the cleanup**: the variables only exist in it.
+The lab prepares a service in `/opt/dsoxlab-container-systeme-en-lecture-seule`. It belongs to the challenge: **do not touch it during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## ✍️ 1. A normal container writes everywhere
 
 ```bash
-mkdir -p ~/essai-fige && cd ~/essai-fige
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-docker run -d --init --name essai-fige --read-only "$IMAGE" sleep 600 > /dev/null
+docker run --rm alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sh -c 'echo x > /essai && echo ecrit'
 ```
 
 ```text
-29.9.2
+ecrit
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
-
-## 🗺️ Exercise 1: what stays writable
-
-Try to write in seven directories, then in three files Docker prepares:
+## 🔒 2. With --read-only
 
 ```bash
-docker exec essai-fige sh -c 'for d in / /tmp /etc /sys /proc/sys/kernel /dev /dev/shm; do (echo x > $d/essai) 2>/dev/null && echo "$d : oui" || echo "$d : non"; done'
-docker exec essai-fige sh -c 'for f in /etc/hosts /etc/resolv.conf /etc/hostname; do (echo "#" >> $f) 2>/dev/null && echo "$f : oui" || echo "$f : non"; done'
-docker exec essai-fige sh -c 'mount' | grep -oE '/dev/shm type tmpfs .*size=[0-9]+k'
+docker run --rm --read-only alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sh -c 'echo x > /essai'
 ```
 
 ```text
-/ : non
-/tmp : non
-/etc : non
-/sys : non
-/proc/sys/kernel : non
-/dev : oui
-/dev/shm : oui
-/etc/hosts : non
-/etc/resolv.conf : non
-/etc/hostname : non
-/dev/shm type tmpfs (rw,nosuid,nodev,noexec,relatime,size=65536k
+sh: can't create /essai: Read-only file system
 ```
 
-`/dev` and `/dev/shm` stay open although you declared nothing. `/dev/shm`
-offers 64 MiB, taken from the container's memory. The three network files are
-frozen too: a program that rewrites `/etc/hosts` will fail.
+`Read-only file system`.
 
-## 📥 Exercise 2: tools that refuse too
-
-Copy a file with `docker cp`, then try to remount the root for writing:
+## 🧰 3. Open a single folder
 
 ```bash
-echo bonjour > note
-docker cp -q note essai-fige:/dev/shm/note
-docker exec essai-fige mount -o remount,rw / 2>&1
-docker exec essai-fige touch /preuve
-docker exec -i essai-fige sh -c 'cat > /dev/shm/note' < note; echo "code: $?"
+docker run --rm --read-only --tmpfs /run:size=4m,noexec,nosuid alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sh -c 'echo x > /run/f && echo ecrit && mount | grep " /run "'
 ```
 
 ```text
-Error response from daemon: container rootfs is marked read-only
-mount: permission denied (are you root?)
-touch: /preuve: Read-only file system
-code: 0
+ecrit
+tmpfs on /run type tmpfs (rw,nosuid,nodev,noexec,relatime,size=4096k,mode=755,inode64)
 ```
 
-`docker cp` refuses everything, even towards a writable directory. To put a
-file into a frozen container, go through its input, like the last line, or
-through a mount planned at creation.
+`--tmpfs` creates an in-memory folder. `size` caps it, `noexec` forbids running programs there, `nosuid` ignores setuid bits.
 
-## 🎭 Exercise 3: a bypassed noexec
-
-Put a script and a binary in a `noexec` tmpfs:
+## 📐 4. The cap works
 
 ```bash
-docker run --rm --read-only --tmpfs /espace:size=2m,noexec "$IMAGE" sh -c '
-printf "echo execute\n" > /espace/s; chmod +x /espace/s; cp /bin/busybox /espace/b
-/espace/s; echo "script direct: $?"
-sh /espace/s; echo "par sh: $?"
-/espace/b true; echo "binaire: $?"'
+docker run --rm --read-only --tmpfs /run:size=1m alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a dd if=/dev/zero of=/run/gros bs=1M count=2
 ```
 
 ```text
-script direct: 126
-sh: /espace/s: Permission denied
-execute
-par sh: 0
-sh: /espace/b: Permission denied
-binaire: 126
+dd: error writing '/run/gros': No space left on device
+2+0 records in
+1+0 records out
+1048576 bytes (1.0MB) copied, 0.000682 seconds, 1.4GB/s
 ```
 
-The binary and the script are refused, but `sh` reads the script and runs it.
-`noexec` hinders a dropped binary; it does not protect against an interpreter
-present in the image. An image without a shell closes that door.
+The write stops at the cap: `No space left on device`.
 
-## 🫥 Exercise 4: a tmpfs that hides files
-
-Count the files of an image directory, then mount a tmpfs on it, then a volume:
+## 📝 5. In a Compose file
 
 ```bash
-docker run --rm "$IMAGE" sh -c 'ls -A /etc/apk | wc -l'
-docker run --rm --read-only --tmpfs /etc/apk "$IMAGE" sh -c 'ls -A /etc/apk | wc -l'
-docker volume create essai-copie > /dev/null
-docker run --rm --read-only -v essai-copie:/etc/apk "$IMAGE" sh -c 'ls -A /etc/apk | wc -l; touch /etc/apk/neuf && echo inscriptible'
-docker volume rm essai-copie
+mkdir essai-fige
+cd essai-fige
+```
+
+Everything happens in a practice folder.
+
+`read_only: true` freezes the root, `tmpfs` opens `/run`.
+
+```bash
+nano compose.yaml
+```
+
+```yaml
+services:
+  worker:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    command: sh -c 'while :; do date > /run/pouls; sleep 1; done'
+    read_only: true
+    tmpfs:
+      - /run:size=4m,noexec,nosuid
+```
+
+```bash
+docker compose up -d
+sleep 2
+docker compose exec worker cat /run/pouls
+docker compose exec worker touch /interdit
 ```
 
 ```text
-5
-0
-5
-inscriptible
-essai-copie
+Wed Dec  9 04:48:57 UTC 2026
+touch: /interdit: Read-only file system
 ```
 
-The tmpfs covers the directory and shows it empty. An empty volume first
-receives a copy of the image's content. Mount a tmpfs on an empty directory, or
-plan for the service to recreate what it expects.
+The service writes its heartbeat in `/run`; anywhere else is denied.
 
-## 🔢 Exercise 5: full, with empty files
-
-Create empty files in a 4 MiB tmpfs limited to 20 entries:
+## 🧹 Clean up
 
 ```bash
-docker run --rm --read-only --tmpfs /espace:size=4m,nr_inodes=20 "$IMAGE" sh -c '
-for i in $(seq 30); do touch /espace/f$i 2>/dev/null; done
-ls /espace | wc -l
-touch /espace/encore
-df -k /espace | tail -1
-df -i /espace | tail -1'
+docker compose down
+cd
+rm -r essai-fige
 ```
 
-```text
-19
-touch: /espace/encore: No space left on device
-tmpfs                     4096         0      4096   0% /espace
-tmpfs                       20        20         0 100% /espace
-```
-
-The message says space is missing, and `df -k` shows it is all there: the
-entries are what is missing. In front of `No space left on device`, read both
-`df`.
-
-## 🤐 Exercise 6: a write lost silently
-
-Run a program that ignores its errors, then another one that chooses its
-temporary directory:
-
-```bash
-docker run --rm --read-only "$IMAGE" sh -c '(echo ligne > /var/log/app.log) 2>/dev/null; echo "travail fini"'; echo "code: $?"
-docker run --rm --read-only "$IMAGE" mktemp; echo "code: $?"
-docker run --rm --read-only -e TMPDIR=/dev/shm "$IMAGE" sh -c 'mktemp > /dev/null'; echo "code: $?"
-```
-
-```text
-travail fini
-code: 0
-mktemp: : Read-only file system
-code: 1
-code: 0
-```
-
-The first returns 0 and wrote nothing: a running container does not prove that
-the service works. Check the expected result. Many programs follow `TMPDIR`,
-which avoids opening `/tmp`.
-
-## 🧹 Cleanup
-
-```bash
-cd ~
-docker rm -f essai-fige > /dev/null
-rm -rf ~/essai-fige
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-```
-
-```text
-0
-```
-
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
-
-```bash
-exit
-dsoxlab reset container-systeme-en-lecture-seule
-dsoxlab check container-systeme-en-lecture-seule
-```
-
-```text
-╭─ Result: container-systeme-en-lecture-seule ─╮
-│  0 / 100 pts                                 │
-│  ░░░░░░░░░░░░░░░░░░░░  0/2 tests             │
-╰──────────────────────────────────────────────╯
-```
-
-0 out of 2: that is the expected result. The challenge is ready.
+The practice stack and folder are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: a worker to freeze, which must keep giving
-signs of life.
+Your turn: a service whose whole root is writable although it only writes in one place.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge container-systeme-en-lecture-seule
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run container-systeme-en-lecture-seule
-dsoxlab challenge container-systeme-en-lecture-seule
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check container-systeme-en-lecture-seule
 ```

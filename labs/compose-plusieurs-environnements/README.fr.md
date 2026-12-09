@@ -1,243 +1,170 @@
-# Déployer des projets Compose de développement et production isolés
+# La même application dans deux environnements
 
-La leçon transfère un artefact et sépare deux environnements. Ce cours détaille
-la fusion de deux fichiers, là où l'on se trompe : des listes qui s'ajoutent,
-un ordre inversé, un chemin qui part d'ailleurs, un nom de projet qui change,
-et une différence que Compose ne voit pas.
-
-Vous travaillez dans `~/essai-fusion`, sur des projets `essai-*`. Le challenge
-porte sur `/opt/lab-compose-env` et les projets `dsoxlab-env-*` : n'y touchez
-pas pendant le cours.
+On garde un fichier commun, et un petit fichier par environnement qui ne contient que les différences.
 
 Page associée : [Promouvoir le même artefact entre deux environnements](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/promouvoir-un-artefact/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run compose-plusieurs-environnements
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. `vue` affiche la fusion
-de plusieurs fichiers. **Gardez le même terminal jusqu'au nettoyage** : les
-variables n'existent que dans lui.
+Le lab prépare ses images et le dossier `/opt/lab-compose-env`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 📝 1. Le fichier commun
 
 ```bash
-mkdir -p ~/essai-fusion && cd ~/essai-fusion
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-mkdir conf && echo commun > conf/reglage
-cat > base.yaml <<EOF
-services:
-  app:
-    image: $IMAGE
-    command: sleep 600
-    init: true
-    environment: {NIVEAU: base, COMMUN: oui}
-    ports: ["127.0.0.1:18700:80"]
-    dns: [192.0.2.1]
-    volumes: ["donnees:/data", "./conf:/conf:ro"]
-volumes:
-  donnees:
-EOF
-vue() { docker compose -p essai-vue "$@" config; }
+mkdir essai-env
+cd essai-env
 ```
 
-```text
-29.9.2
-```
+Tout se passe dans un dossier d'essai.
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 25
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## ➕ Exercice 1 : des listes qui s'ajoutent
-
-Surchargez l'environnement, la commande, les ports et un montage, et lisez la
-fusion :
+Il dit ce qui ne change jamais : l'image.
 
 ```bash
-cat > test.yaml <<'EOF'
-services:
-  app:
-    command: sleep 300
-    environment: {NIVEAU: test}
-    ports: ["127.0.0.1:18701:80"]
-    dns: [192.0.2.2]
-    volumes: ["autres:/data"]
-volumes:
-  autres:
-EOF
-docker compose -p essai-vue -f base.yaml -f test.yaml config --format json > vue.json
-python3 -c 'import json; a = json.load(open("vue.json"))["services"]["app"]; print(a["command"], a["environment"]); print([p["published"] for p in a["ports"]], a["dns"]); print([(v["source"].split("/")[-1], v["target"]) for v in a["volumes"]])'
+nano compose.yaml
 ```
 
-```text
-['sleep', '300'] {'COMMUN': 'oui', 'NIVEAU': 'test'}
-['18700', '18701'] ['192.0.2.1', '192.0.2.2']
-[('autres', '/data'), ('conf', '/conf')]
-```
-
-La commande est remplacée, l'environnement est fusionné clé par clé, les ports
-et les adresses DNS s'ajoutent. Les montages se comparent par leur destination
-: le volume de `/data` est remplacé. Lisez toujours `config` avant `up`.
-
-## 🧽 Exercice 2 : remplacer ou retirer
-
-Demandez explicitement de remplacer une liste, puis d'en retirer une :
-
-```bash
-cat > net.yaml <<'EOF'
+```yaml
 services:
-  app:
-    ports: !override ["127.0.0.1:18702:80"]
-    dns: !reset []
+  web:
+    image: nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
     environment:
-      COMMUN: !reset null
-EOF
-docker compose -p essai-vue -f base.yaml -f net.yaml config --format json > vue.json
-python3 -c 'import json; a = json.load(open("vue.json"))["services"]["app"]; print([p["published"] for p in a["ports"]], a.get("dns"), a["environment"])'
-printf 'services:\n  app:\n    ports: []\n' > vide.yaml
-docker compose -p essai-vue -f base.yaml -f vide.yaml config | grep published
-```
-
-```text
-['18702'] None {'NIVEAU': 'base'}
-        published: "18700"
-```
-
-Une liste vide ne retire rien : elle s'ajoute, donc le port de la base reste
-publié. Pour remplacer, `!override` ; pour retirer, `!reset`.
-
-## 🔃 Exercice 3 : un ordre et un dossier
-
-Inversez les deux fichiers, puis lancez-les d'un autre dossier avec un chemin
-relatif :
-
-```bash
-vue -f test.yaml -f base.yaml | grep NIVEAU
-mkdir -p ailleurs/conf && echo surcharge > ailleurs/conf/reglage
-printf 'services:\n  app:\n    volumes: ["./conf:/autre:ro"]\n' > ailleurs/plus.yaml
-vue -f base.yaml -f ailleurs/plus.yaml | grep 'source: /' | sed "s#$HOME#~#; s/^ *//" | sort -u
-vue -f ailleurs/plus.yaml -f base.yaml | grep 'source: /' | sed "s#$HOME#~#; s/^ *//" | sort -u
-```
-
-```text
       NIVEAU: base
-source: ~/essai-fusion/conf
-source: ~/essai-fusion/ailleurs/conf
 ```
 
-Le dernier fichier l'emporte. Et tous les chemins relatifs partent du dossier
-du **premier** fichier, même ceux écrits dans un autre dossier : inverser les
-fichiers change les réglages montés.
+## 🧩 2. Un fichier par environnement
 
-## 🪪 Exercice 4 : un nom de projet qui change
-
-Lancez la même déclaration sous deux noms, écrivez dans l'un, puis changez de
-nom par une variable :
+Les différences du développement.
 
 ```bash
-cat > seul.yaml <<EOF
+nano dev.yaml
+```
+
+```yaml
 services:
-  app: {image: "$IMAGE", command: sleep 600, init: true, network_mode: none, volumes: ["donnees:/data"]}
-volumes:
-  donnees:
-EOF
-for p in essai-un essai-deux; do docker compose -p $p -f seul.yaml up -d > /dev/null 2>&1; done
-docker compose -p essai-un -f seul.yaml exec -T app sh -c 'echo un > /data/v' < /dev/null
-docker compose -p essai-deux -f seul.yaml exec -T app ls /data < /dev/null | wc -l
-docker compose -p essai-un -f seul.yaml down > /dev/null 2>&1
-COMPOSE_PROJECT_NAME=essai-deux docker compose -f seul.yaml ps --format '{{.Name}}'
-docker compose -f seul.yaml ps -q | wc -l
-docker volume ls -q | grep '^essai-'
+  web:
+    environment:
+      NIVEAU: developpement
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:8101:80"
+```
+
+Les différences de la production.
+
+```bash
+nano prod.yaml
+```
+
+```yaml
+services:
+  web:
+    environment:
+      NIVEAU: production
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:8102:80"
+```
+
+## 🔍 3. Voir le résultat de la fusion
+
+```bash
+docker compose -f compose.yaml -f prod.yaml config
 ```
 
 ```text
-0
-essai-deux-app-1
-0
-essai-deux_donnees
-essai-un_donnees
+name: essai-env
+services:
+  web:
+    environment:
+      NIVEAU: production
+    image: nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+    mem_limit: "134217728"
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 80
+        published: "8102"
+        protocol: tcp
+networks:
+  default:
+    name: essai-env_default
 ```
 
-Le nom du projet fait partie du nom de chaque objet : deux projets ne se voient
-pas. Sans `-p`, Compose prend la variable, sinon le nom du dossier, et ne
-trouve rien. `down` a laissé le volume : relancer `essai-un` le retrouvera.
+Les `-f` sont lus dans l'ordre : le second complète et remplace le premier.
 
-## 🫥 Exercice 5 : une différence que Compose ne voit pas
-
-Changez la valeur d'un fichier monté, puis une variable, et demandez à Compose
-ce qui change :
+## 🚀 4. Lancer les deux côte à côte
 
 ```bash
-cat > suivi.yaml <<EOF
-services:
-  app: {image: "$IMAGE", command: sleep 600, init: true, network_mode: none, environment: {MODE: "\${MODE:-a}"}, volumes: ["./conf:/conf:ro"]}
-EOF
-monte() { docker compose -p essai-suivi -f suivi.yaml up -d 2>&1 | grep -oE 'Running|Recreated|Started' | tail -1; }
-empreinte() { docker compose -p essai-suivi -f suivi.yaml config --hash app | cut -d' ' -f2 | cut -c1-8; }
-monte; A=$(empreinte)
-echo nouveau > conf/reglage; monte
-[ "$A" = "$(empreinte)" ] && echo 'meme empreinte'
-export MODE=b; monte
-[ "$A" = "$(empreinte)" ] || echo 'autre empreinte'
-unset MODE
+docker compose -p essai-dev -f compose.yaml -f dev.yaml up -d
+docker compose -p essai-prod -f compose.yaml -f prod.yaml up -d
+docker compose ls
 ```
 
 ```text
-Started
-Running
-meme empreinte
-Started
-autre empreinte
+NAME                STATUS              CONFIG FILES
+essai-dev           running(1)          /home/ansible/essai-env/compose.yaml,/home/ansible/essai-env/dev.yaml
+essai-prod          running(1)          /home/ansible/essai-env/compose.yaml,/home/ansible/essai-env/prod.yaml
 ```
 
-Compose compare la déclaration, pas le contenu des fichiers montés : le service
-garde son ancien réglage en mémoire et rien ne le signale. Une variable, elle,
-change l'empreinte et recrée le conteneur. Après un changement de fichier,
-recréez vous-même.
+`-p` donne un nom de projet différent : conteneurs et réseaux ne se mélangent pas.
+
+## 🪪 5. Même image, réglages différents
+
+```bash
+docker compose -p essai-dev -f compose.yaml -f dev.yaml exec web printenv NIVEAU
+docker compose -p essai-prod -f compose.yaml -f prod.yaml exec web printenv NIVEAU
+docker stats --no-stream
+```
+
+```text
+developpement
+production
+CONTAINER ID   NAME               CPU %     MEM USAGE / LIMIT   MEM %     NET I/O         BLOCK I/O         PIDS
+5f21408fc53d   essai-prod-web-1   0.00%     4.766MiB / 128MiB   3.72%     966B / 84B      0B / 8.19kB       5
+af0f84edd8dd   essai-dev-web-1    0.00%     4.785MiB / 64MiB    7.48%     2.52kB / 126B   45.1kB / 12.3kB   5
+```
+
+La colonne `LIMIT` diffère aussi.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-for p in essai-un essai-deux essai-suivi; do docker ps -aq --filter label=com.docker.compose.project=$p | xargs -r docker rm -f > /dev/null; done
-docker volume ls -q | grep -E '^essai-(un|deux)_' | xargs -r docker volume rm > /dev/null
-rm -rf ~/essai-fusion
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker compose -p essai-dev -f compose.yaml -f dev.yaml down
+docker compose -p essai-prod -f compose.yaml -f prod.yaml down
+cd
+rm -r essai-env
 ```
 
-```text
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset compose-plusieurs-environnements
-dsoxlab check compose-plusieurs-environnements
-```
-
-```text
-╭─ Résultat : compose-plusieurs-environnements ─╮
-│  0 / 100 pts                                  │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests              │
-╰───────────────────────────────────────────────╯
-```
-
-0 sur 3 : c'est le résultat attendu. Le challenge est prêt.
+Les deux stacks et le dossier d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : une image, deux machines, et deux environnements qui
-ne se mélangent pas.
+À vous : développement et production sur deux machines, avec la même image.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge compose-plusieurs-environnements
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run compose-plusieurs-environnements
-dsoxlab challenge compose-plusieurs-environnements
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check compose-plusieurs-environnements
 ```

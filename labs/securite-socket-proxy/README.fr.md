@@ -1,208 +1,163 @@
-# Interposer un proxy filtrant devant l'API Docker
+# Mettre un filtre devant l'API Docker
 
-La leçon déploie un proxy et mesure ses profils. Ce cours regarde le proxy du
-côté de l'outil et de l'attaquant : ce qui est ouvert sans rien demander, un
-client Docker qui passe par lui, ce que les événements racontent, un second
-réseau qui l'expose, et ce que son journal garde.
-
-Vous travaillez dans `~/essai-filtre`, sur `essai-relais`, `essai-cible` et des
-réseaux `essai-*`. Le challenge porte sur `filtre-api`, `cible-1` et `cible-2`
-: n'y touchez pas pendant le cours.
+Un **proxy** reçoit les demandes à la place du démon et ne laisse passer que celles qu'on a autorisées.
 
 Page associée : [Interposer un proxy devant l'API Docker](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/socket-proxy/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run securite-socket-proxy
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. `sert` lance le proxy
-avec un profil, `code` demande un chemin et rend le statut HTTP. **Gardez le
-même terminal jusqu'au nettoyage** : les variables n'existent que dans lui.
+Le lab prépare des conteneurs témoins et le dossier `/opt/dsoxlab-securite-socket-proxy`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🌐 1. Un réseau à part
 
 ```bash
-mkdir -p ~/essai-filtre && cd ~/essai-filtre
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-CURL=curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
-PROXY=lscr.io/linuxserver/socket-proxy:3.4.7-r0-ls104@sha256:4e5e59efd3338205561c54262581992036e5a36ccca97d487b1d4ec41f9adc58
-docker network create --internal essai-api > /dev/null
-sert() { docker rm -f essai-relais > /dev/null 2>&1; docker run -d --name essai-relais --network essai-api --read-only --tmpfs /run -v /var/run/docker.sock:/var/run/docker.sock:ro "$@" "$PROXY" > /dev/null; sleep 2; }
-code() { docker run --rm --network essai-api "$CURL" -s -m 4 -o /dev/null -w '%{http_code}' "http://essai-relais:2375/$1"; echo " $1"; }
-docker run -d --init --name essai-cible -e CLE=demo --label equipe=paie "$IMAGE" sleep 600 > /dev/null
+docker pull -q curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+docker pull -q lscr.io/linuxserver/socket-proxy:3.4.7-r0-ls104@sha256:4e5e59efd3338205561c54262581992036e5a36ccca97d487b1d4ec41f9adc58
+```
+
+On télécharge d'avance les deux images.
+
+```bash
+docker network create --internal essai-api
+docker run -d --name essai-cible alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 600
 ```
 
 ```text
-29.9.2
+0f355436528b...
+b721c2023884...
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 25
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
+`--internal` : pas de sortie. Seuls les conteneurs de ce réseau joindront le proxy.
 
-## 🚪 Exercice 1 : ouvert sans rien demander
-
-Lancez le proxy sans aucune variable, et essayez neuf chemins :
+## 🛡️ 2. Le proxy, tout fermé
 
 ```bash
-sert
-for c in _ping version events info containers/json images/json volumes secrets system/df; do code $c; done
+docker run -d --name essai-relais --network essai-api \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro --read-only --tmpfs /run \
+  lscr.io/linuxserver/socket-proxy:3.4.7-r0-ls104@sha256:4e5e59efd3338205561c54262581992036e5a36ccca97d487b1d4ec41f9adc58
+sleep 3
+```
+
+Le socket n'est donné qu'au proxy. Aucun port n'est publié.
+
+```bash
+docker run --rm --network essai-api curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 \
+  -s -o /dev/null -w '%{http_code}\n' http://essai-relais:2375/containers/json
 ```
 
 ```text
-200 _ping
-200 version
-200 events
-403 info
-403 containers/json
-403 images/json
-403 volumes
-403 secrets
-403 system/df
+403
 ```
 
-Trois chemins répondent sans que vous ayez rien ouvert. `events` est le moins
-anodin des trois, l'exercice 3 montre pourquoi. Faites cette liste sur votre
-propre image de proxy : les valeurs par défaut changent d'un projet à l'autre.
+`403` : interdit. `-w` affiche le code de la réponse.
 
-## 🧰 Exercice 2 : un client Docker par le proxy
-
-Ouvrez les conteneurs, et pointez un client Docker ordinaire vers le proxy :
+## 📖 3. Autoriser la lecture des conteneurs
 
 ```bash
-sert -e CONTAINERS=1
-IP=$(docker inspect essai-relais --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
-docker -H "tcp://$IP:2375" ps --format '{{.Names}}' | sort
-docker -H "tcp://$IP:2375" images 2>&1 | grep -o '403 Forbidden'
-docker -H "tcp://$IP:2375" run --rm "$IMAGE" true 2>&1 | grep -o '403 Forbidden'
-docker -H "tcp://$IP:2375" logs essai-cible 2>&1 | grep -o '403 Forbidden'
+docker rm -f essai-relais
+docker run -d --name essai-relais --network essai-api -e CONTAINERS=1 \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro --read-only --tmpfs /run \
+  lscr.io/linuxserver/socket-proxy:3.4.7-r0-ls104@sha256:4e5e59efd3338205561c54262581992036e5a36ccca97d487b1d4ec41f9adc58
+sleep 3
+```
+
+```bash
+docker run --rm --network essai-api curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 \
+  -s -o /dev/null -w '%{http_code}\n' http://essai-relais:2375/containers/json
+docker run --rm --network essai-api curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 \
+  -s -o /dev/null -w '%{http_code}\n' http://essai-relais:2375/images/json
 ```
 
 ```text
-cible-1
-cible-2
-essai-cible
-essai-relais
-403 Forbidden
-403 Forbidden
-403 Forbidden
+200
+403
 ```
 
-Le client marche tel quel pour ce qui est permis, et affiche la page du proxy
-pour le reste. `logs` est refusé alors que la famille des conteneurs est
-ouverte : cette image traite certaines actions à part. Essayez donc chaque
-commande de votre outil.
+Les conteneurs oui (`200`), les images non (`403`).
 
-## 📻 Exercice 3 : ce que les événements racontent
-
-Fermez tout, écoutez les événements à travers le proxy, et travaillez
-normalement à côté :
+## ✋ 4. Arrêter reste interdit
 
 ```bash
-sert
-IP=$(docker inspect essai-relais --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
-curl -s -m 5 "http://$IP:2375/events" > evenements.txt &
-sleep 1
-docker exec essai-cible sh -c 'echo mot-de-passe-tape > /dev/null'
-wait
-grep -o '"Action":"exec_create[^"]*"' evenements.txt | head -1
-grep -o '"equipe":"paie"' evenements.txt | head -1
+docker run --rm --network essai-api curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 \
+  -s -o /dev/null -w '%{http_code}\n' -X POST http://essai-relais:2375/containers/essai-cible/stop
 ```
 
 ```text
-"Action":"exec_create: sh -c echo mot-de-passe-tape \u003e /dev/null"
-"equipe":"paie"
+403
 ```
 
-Sans aucune famille ouverte, l'outil voit les commandes passées à `docker
-exec`, avec leurs arguments, et les étiquettes des conteneurs. Un mot de passe
-tapé dans une commande est donc diffusé. Fermez les événements si l'outil n'en
-a pas besoin.
-
-## 🕸️ Exercice 4 : un second réseau qui l'expose
-
-Essayez de joindre le proxy depuis un autre réseau, puis branchez-le dessus :
+## ⏹️ 5. Autoriser seulement l'arrêt
 
 ```bash
-docker network create --internal essai-autre > /dev/null
-docker run --rm --network essai-autre "$CURL" -s -m 3 "http://$IP:2375/_ping"; echo "code: $?"
-docker network connect essai-autre essai-relais
-docker run --rm --network essai-autre "$CURL" -s -m 3 http://essai-relais:2375/_ping; echo " code: $?"
-docker inspect essai-relais --format '{{range $n, $c := .NetworkSettings.Networks}}{{$n}} {{end}}'
+docker rm -f essai-relais
+docker run -d --name essai-relais --network essai-api -e CONTAINERS=1 -e ALLOW_STOP=1 \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro --read-only --tmpfs /run \
+  lscr.io/linuxserver/socket-proxy:3.4.7-r0-ls104@sha256:4e5e59efd3338205561c54262581992036e5a36ccca97d487b1d4ec41f9adc58
+sleep 3
+```
+
+```bash
+docker run --rm --network essai-api curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 \
+  -s -o /dev/null -w '%{http_code}\n' -X POST http://essai-relais:2375/containers/essai-cible/stop
+docker run --rm --network essai-api curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 \
+  -s -o /dev/null -w '%{http_code}\n' -X POST http://essai-relais:2375/containers/create
 ```
 
 ```text
-code: 7
-OK code: 0
-essai-api essai-autre
+204
+403
 ```
 
-Le proxy n'a pas de mot de passe : son réseau est sa seule protection. Un
-branchement de plus, et tous les conteneurs de ce réseau ont les mêmes droits
-que l'outil. Contrôlez la liste des réseaux du proxy, et celle des conteneurs
-de son réseau.
+L'arrêt passe (`204`), la création reste refusée (`403`).
 
-## 📜 Exercice 5 : ce que son journal garde
-
-Provoquez un refus, et relisez le journal du proxy :
+## ⚠️ 6. La limite
 
 ```bash
-code containers/create > /dev/null
-docker logs essai-relais 2>&1 | grep -oE '[0-9]{3} [0-9]+ - - [A-Z-]+ .*"GET /containers/create' | grep -oE '^403|PR--|GET .*' | xargs
-docker logs essai-relais 2>&1 | grep -c '_ping'
+docker run --rm --network essai-api curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 \
+  -s -o /dev/null -w '%{http_code}\n' http://essai-relais:2375/containers/essai-relais/json
 ```
 
 ```text
-403 PR-- GET /containers/create
-1
+200
 ```
 
-Chaque demande est notée avec son statut, et `PR--` signale un refus par le
-proxy lui-même. C'est le seul endroit où l'on voit ce qu'un outil a essayé : le
-démon, lui, n'a rien reçu.
+Lire les conteneurs donne aussi leur configuration complète, variables d'environnement comprises. Un proxy filtre des chemins, pas le contenu.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker rm -f essai-relais essai-cible > /dev/null
-docker network rm essai-api essai-autre > /dev/null
-rm -rf ~/essai-filtre
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker rm -f essai-relais essai-cible
+docker network rm essai-api
 ```
 
-```text
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset securite-socket-proxy
-dsoxlab check securite-socket-proxy
-```
-
-```text
-╭─ Résultat : securite-socket-proxy ─╮
-│  0 / 100 pts                       │
-│  ░░░░░░░░░░░░░░░░░░░░  0/7 tests   │
-╰────────────────────────────────────╯
-```
-
-0 sur 7 : c'est le résultat attendu. Le challenge est prêt.
+Les conteneurs et le réseau d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : un outil qui lit et arrête, et qui ne doit rien
-pouvoir d'autre.
+À vous : un outil doit lister et arrêter, rien de plus.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge securite-socket-proxy
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run securite-socket-proxy
-dsoxlab challenge securite-socket-proxy
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check securite-socket-proxy
 ```

@@ -1,230 +1,158 @@
-# Derive a staging and a production from one Compose base file
+# Variants, and services on demand
 
-The lesson assembles a base and its variants, and reads the effective
-configuration. This course adds five situations: a relative path that changes
-meaning, a comparison between variants, a naming mistake, a service lost while
-deriving, and a profiled service that survives the shutdown.
-
-You work in `~/essai-formes`, on an `essai-formes` project. The challenge uses
-`/opt/lab-variantes`: do not touch it during the course.
+A **profile** sets a service aside: it only starts when asked.
 
 Related page: [Development and deployment: explicit variants](https://www.stephane-robert.info/en/docs/docker/development-and-deployment-variants/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run compose-profils-et-variantes
 ```
 
-You are connected to `docker.lab`. The `COMPOSE_PROGRESS` variable hides
-Compose's progress bar: only warnings and errors are printed. Write a base, and a
-variant stored in a subdirectory. **Keep the same terminal until the cleanup**:
-the variables only exist in it.
+The lab prepares its images and the `/opt/lab-variantes` folder. They belong to the challenge: **do not touch them during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 📝 1. The base and the variant
 
 ```bash
-mkdir -p ~/essai-formes && cd ~/essai-formes
-export COMPOSE_PROGRESS=quiet
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker compose version --short
-mkdir -p variantes donnees
-cat > compose.yaml <<'EOF'
+mkdir essai-variantes
+cd essai-variantes
+```
+
+Everything happens in a practice folder.
+
+The base publishes no port.
+
+```bash
+nano compose.yaml
+```
+
+```yaml
 services:
-  service:
-    image: ${IMAGE}
-    init: true
+  web:
+    image: nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+    environment:
+      NIVEAU: base
+```
+
+The variant publishes a port and adds an `outil` service under the `entretien` profile. It does not repeat the `web` image.
+
+```bash
+nano compose.recette.yaml
+```
+
+```yaml
+services:
+  web:
+    ports:
+      - "127.0.0.1:8103:80"
+  outil:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
     command: sleep 600
-  aide:
-    image: ${IMAGE}
-    init: true
-    command: sleep 600
-    profiles: ["aide"]
-EOF
-cat > variantes/atelier.yaml <<'EOF'
+    profiles: [entretien]
+```
+
+## 🔍 2. List the services
+
+```bash
+docker compose -f compose.yaml -f compose.recette.yaml config --services
+```
+
+```text
+web
+```
+
+```bash
+docker compose -f compose.yaml -f compose.recette.yaml --profile entretien config --services
+```
+
+```text
+outil
+web
+```
+
+`outil` only shows up with its profile.
+
+## 🚀 3. Start without the profile
+
+```bash
+docker compose -f compose.yaml -f compose.recette.yaml up -d
+docker compose -f compose.yaml -f compose.recette.yaml ps
+```
+
+```text
+NAME                    IMAGE                                                                                  COMMAND                  SERVICE   CREATED                  STATUS                  PORTS
+essai-variantes-web-1   nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb   "/docker-entrypoint.…"   web       Less than a second ago   Up Less than a second   127.0.0.1:8103->80/tcp
+```
+
+Only `web` runs.
+
+## 🧰 4. Run the tool when needed
+
+```bash
+docker compose -f compose.yaml -f compose.recette.yaml --profile entretien run --rm outil echo entretien-fait
+```
+
+```text
+entretien-fait
+```
+
+`run --rm` runs the service once then removes it.
+
+## 🔒 5. The base did not change
+
+```bash
+docker compose -f compose.yaml config
+```
+
+```text
+name: essai-variantes
 services:
-  service:
-    volumes:
-      - ./donnees:/donnees
-EOF
+  web:
+    environment:
+      NIVEAU: base
+    image: nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+    networks:
+      default: null
+networks:
+  default:
+    name: essai-variantes_default
 ```
 
-```text
-5.6.1
-```
+Without the variant: no port, no tool.
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 24
-November 2026. Addresses and identifiers will differ on your side.
-
-## 🧭 Exercise 1: a relative path that changes meaning
-
-Assemble both files in both orders and read the mount's source:
+## 🧹 Clean up
 
 ```bash
-docker compose -f compose.yaml -f variantes/atelier.yaml config | grep 'source:' | sed "s|$HOME|~|"
-docker compose -p essai-formes -f variantes/atelier.yaml -f compose.yaml config | grep 'source:' | sed "s|$HOME|~|"
+docker compose -f compose.yaml -f compose.recette.yaml --profile entretien down
+cd
+rm -r essai-variantes
 ```
 
-```text
-        source: ~/essai-formes/donnees
-        source: ~/essai-formes/variantes/donnees
-```
-
-The relative paths of all the files start from the directory of the first `-f`.
-In the second order, the mount points to a directory that does not exist, and
-Compose says nothing.
-
-The second call carries `-p essai-formes` for the same reason: without it,
-Compose would take the project name from that directory, and the project
-would be called `variantes`.
-
-## 🔍 Exercise 2: comparing two variants
-
-Compare the effective configurations, not the files:
-
-```bash
-docker compose -f compose.yaml config > base.txt
-docker compose -f compose.yaml -f variantes/atelier.yaml config > atelier.txt
-diff base.txt atelier.txt | sed "s|$HOME|~|"
-```
-
-```text
-10a11,15
->     volumes:
->       - type: bind
->         source: ~/essai-formes/donnees
->         target: /donnees
->         bind: {}
-```
-
-The difference between the two variants is five lines. This comparison,
-replayed before each delivery, shows everything a variant adds, including what
-nobody was looking for.
-
-## ✏️ Exercise 3: a mistake in the service's name
-
-Write a variant with the wrong name, without then with an image:
-
-```bash
-printf 'services:\n  servise:\n    restart: always\n' > faute.yaml
-docker compose -f compose.yaml -f faute.yaml config -q
-printf '    image: %s\n' "$IMAGE" >> faute.yaml
-docker compose -f compose.yaml -f faute.yaml config -q; echo "code: $?"
-docker compose -f compose.yaml -f faute.yaml config --services | sort
-```
-
-```text
-service "servise" has neither an image nor a build context specified: invalid compose project
-code: 0
-service
-servise
-```
-
-An unknown name adds a service. Without an image, Compose refuses it; with an
-image, it accepts it, and `service` did not receive `restart`. Read the list of
-services again after each merge.
-
-## 🧬 Exercise 4: a service lost while deriving
-
-Derive the base with `extends`, then with `include`, and ask for the profile's
-services:
-
-```bash
-cat > par-extends.yaml <<'EOF'
-services:
-  service:
-    extends:
-      file: compose.yaml
-      service: service
-EOF
-printf 'include:\n  - compose.yaml\n' > par-include.yaml
-docker compose -f par-extends.yaml --profile aide config --services | sort
-echo '--'
-docker compose -f par-include.yaml --profile aide config --services | sort
-echo '--'
-docker compose -f compose.yaml -f variantes/atelier.yaml --profile aide config --services | sort
-```
-
-```text
-service
---
-aide
-service
---
-aide
-service
-```
-
-`extends` takes one named service, and only that one: `aide` is gone. `include`
-and the list of `-f` take the whole file. Choose the method according to what
-must follow.
-
-## 👻 Exercise 5: a profiled service that survives the shutdown
-
-Start with the profile, then shut down without it, in two ways:
-
-```bash
-docker compose --profile aide up -d
-docker compose down
-docker ps --format '{{.Names}}' | grep essai
-docker compose -p essai-formes down
-docker ps --format '{{.Names}}' | grep -c essai
-```
-
-```text
-essai-formes-aide-1
-0
-```
-
-The first `down` reads the file, where `aide` is off, and leaves it running.
-With `-p`, Compose finds the containers by their project label and removes
-`aide` too. Giving `--profile aide` again at shutdown also works.
-
-## 🧹 Cleanup
-
-The `down` removes what a skipped exercise would have left, `aide` profile
-included. If there is nothing to remove, Compose says so on standard error: the
-`2> /dev/null` hides that warning.
-
-```bash
-docker compose -p essai-formes --profile aide down --remove-orphans 2> /dev/null
-cd ~
-rm -r ~/essai-formes
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker network ls --format '{{.Name}}' | grep -c '^essai-'
-docker volume ls --format '{{.Name}}' | grep -c '^essai-'
-```
-
-```text
-0
-0
-0
-```
-
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
-
-```bash
-exit
-dsoxlab reset compose-profils-et-variantes
-dsoxlab check compose-profils-et-variantes
-```
-
-```text
-╭─ Result: compose-profils-et-variantes ─╮
-│  0 / 100 pts                           │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests       │
-╰────────────────────────────────────────╯
-```
-
-0 out of 4: that is the expected result. The challenge is ready.
+The practice stack and folder are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: a base you cannot touch, two variants to
-derive from it, and the right one to leave in service.
+Your turn: a staging and a production from a file you may not edit.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge compose-profils-et-variantes
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run compose-profils-et-variantes
-dsoxlab challenge compose-profils-et-variantes
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check compose-profils-et-variantes
 ```

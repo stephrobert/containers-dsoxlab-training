@@ -1,198 +1,117 @@
-# Recover retained orphan data and remove only disposable data
+# Recover a volume without cleaning everything
 
-The lesson finds a volume, backs it up and removes the right one. This course
-shows the mistakes that damage or hide data: a label believed changed, a volume
-held by a stopped container, a volume filled by an image, an unfaithful copy,
-and a mistyped name.
+An **orphan volume** is attached to no container, yet its data still exists. Spot it by its labels, and delete only what is certain.
 
-You work on `essai-*` volumes. The challenge uses two
-`dsoxlab-donnees-volume-orphelin-*` volumes: do not touch them during the
-course.
-
-Related page: [Find orphan Docker volumes without deleting everything](https://www.stephane-robert.info/en/docs/docker/recover-orphan-docker-volumes-without-losing-data/).
+Related page: [Recover orphan data without wiping everything](https://www.stephane-robert.info/en/docs/docker/recover-orphan-data/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run donnees-volume-orphelin
 ```
 
-You are connected to `docker.lab`, where the engine runs. **Keep the same
-terminal until the cleanup**: the variables only exist in it.
+The lab prepares a service in `/opt/dsoxlab-donnees-volume-orphelin`. It belongs to the challenge: **do not touch it during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 🧰 1. Two volumes with labels
 
 ```bash
-mkdir -p ~/essai-volumes && cd ~/essai-volumes
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
+docker volume create --label equipe=essai essai-utile
+docker volume create --label equipe=essai essai-vide
+docker run --rm -v essai-utile:/d alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sh -c 'echo recu-important > /d/recu.txt'
 ```
 
 ```text
-29.9.2
+essai-utile
+essai-vide
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
+`--label` sticks a `name=value` label on the volume.
 
-## 🏷️ Exercise 1: a label believed changed
-
-Create a volume with a label, then create it again with another value:
+## 🔎 2. Spot orphans
 
 ```bash
-docker volume create --label equipe=paie essai-a
-docker volume create --label equipe=rh essai-a; echo "code: $?"
-docker volume inspect essai-a --format '{{.Labels}}'
-docker volume ls -q --filter label=equipe=rh | wc -l
+docker volume ls --filter dangling=true --filter label=equipe=essai
 ```
 
 ```text
-essai-a
-essai-a
-code: 0
-map[equipe:paie]
-0
+DRIVER    VOLUME NAME
+local     essai-utile
+local     essai-vide
 ```
 
-The second creation succeeds and changes nothing: the volume existed. A label
-is read in `inspect`, never in the command one typed. A cleanup filtered on
-`equipe=rh` would not see this volume.
+`dangling`: no container uses it. `--filter label=` keeps only volumes labeled `equipe=essai`.
 
-## ⚓ Exercise 2: a volume held by a stopped container
-
-Attach the volume to a container that is not running, then look for orphans:
+## 📋 3. Check before acting
 
 ```bash
-docker create --name essai-arrete -v essai-a:/d "$IMAGE" true > /dev/null
-docker volume ls -q --filter dangling=true | grep -c '^essai-a$'
-docker volume rm essai-a 2>&1 | grep -o 'volume is in use'
-docker ps -a --filter volume=essai-a --format '{{.Names}} {{.State}}'
-docker rm -v essai-arrete > /dev/null
-docker volume ls -q --filter dangling=true | grep -c '^essai-a$'
+docker volume inspect essai-vide
 ```
 
 ```text
-0
-volume is in use
-essai-arrete created
-1
+            "equipe": "essai"
+        "Mountpoint": "/var/lib/docker/volumes/essai-vide/_data",
+        "Name": "essai-vide",
 ```
 
-A created or stopped container counts as a reference. `docker ps -a --filter
-volume=` says who holds the volume. And `docker rm -v` only removes unnamed
-volumes: this one becomes an orphan.
+Read `Labels`: this is the proof this is the volume you think it is.
 
-## 🫗 Exercise 3: a volume filled by an image
-
-Mount an empty volume on a filled image directory, writable, read-only, then
-with `nocopy`:
+## 👀 4. Read without changing
 
 ```bash
-compte() { docker run --rm -v "$1:/d:ro" "$IMAGE" sh -c 'ls -A /d | wc -l'; }
-for m in rw ro nocopy; do
-  docker volume create essai-$m > /dev/null
-  docker run --rm -v essai-$m:/etc/apk:$m "$IMAGE" true
-  echo "$m : $(compte essai-$m) fichiers"
-done
+docker run --rm -v essai-utile:/data:ro alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a cat /data/recu.txt
 ```
 
 ```text
-rw : 5 fichiers
-ro : 5 fichiers
-nocopy : 0 fichiers
+recu-important
 ```
 
-Docker copies the image's content into an empty volume, **even mounted
-read-only**. To examine a volume believed empty, mount it on a directory that
-does not exist in the image, or add `nocopy`.
+`:ro`: read, do not touch.
 
-## 🧬 Exercise 4: an unfaithful copy
-
-Copy a volume in two ways, and compare the owner then the content:
+## 🗑️ 5. Delete a single volume, by name
 
 ```bash
-docker run --rm -v essai-a:/d "$IMAGE" sh -c 'mkdir /d/x; echo recu > /d/x/f; chown -R 1234:1234 /d/x'
-docker volume create essai-b > /dev/null
-C="docker run --rm -v essai-a:/s:ro -v essai-b:/d $IMAGE"
-$C cp -r /s/. /d/
-$C stat -c '%u' /d/x/f
-$C cp -a /s/. /d/
-$C stat -c '%u' /d/x/f
-$C sh -c 'cd /s && find . -type f -exec sha256sum {} + > /tmp/s; cd /d && sha256sum -c /tmp/s'
+docker volume rm essai-vide
+docker volume ls --filter label=equipe=essai
 ```
 
 ```text
-0
-1234
-./x/f: OK
+essai-vide
+DRIVER    VOLUME NAME
+local     essai-utile
 ```
 
-`cp -r` gives everything to root, and a non-root service would no longer read
-its data. `cp -a` keeps owners, permissions and dates. The last line compares
-the contents: it is what allows one to speak of a copy.
+`docker volume prune` would delete **every** orphan volume, other teams' included. Always name the volume to remove.
 
-## 🔤 Exercise 5: a mistyped name
-
-Mount a volume whose name has one letter too many, then a subdirectory that
-does not exist:
+## 🧹 Clean up
 
 ```bash
-docker run --rm -v essai-aa:/d "$IMAGE" sh -c 'ls -A /d | wc -l'
-docker volume ls -q | grep '^essai-a'
-docker run --rm --mount type=volume,src=essai-a,dst=/d,volume-subpath=x "$IMAGE" ls /d
-docker run --rm --mount type=volume,src=essai-a,dst=/d,volume-subpath=y "$IMAGE" ls /d 2>&1 | grep -o 'no such file or directory'
+docker volume rm essai-utile
 ```
 
-```text
-0
-essai-a
-essai-aa
-f
-no such file or directory
-```
-
-The unknown name creates an empty volume, without a word: the service starts,
-and its data seems lost. The unknown subdirectory stops the start. In front of
-missing data, first check the mounted name.
-
-## 🧹 Cleanup
-
-```bash
-cd ~
-docker volume rm essai-a essai-aa essai-b essai-rw essai-ro essai-nocopy > /dev/null
-rm -rf ~/essai-volumes
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-```
-
-```text
-0
-```
-
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
-
-```bash
-exit
-dsoxlab reset donnees-volume-orphelin
-dsoxlab check donnees-volume-orphelin
-```
-
-```text
-╭─ Result: donnees-volume-orphelin ─╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests  │
-╰───────────────────────────────────╯
-```
-
-0 out of 3: that is the expected result. The challenge is ready.
+The practice volumes are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: data to reconnect, and only one volume to
-remove.
+Your turn: attach an orphan volume to its service, and delete the other one, nothing else.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge donnees-volume-orphelin
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run donnees-volume-orphelin
-dsoxlab challenge donnees-volume-orphelin
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check donnees-volume-orphelin
 ```

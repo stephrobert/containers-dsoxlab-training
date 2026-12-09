@@ -1,204 +1,162 @@
-# Maîtriser le contexte de build
+# Ce que Docker voit pendant la construction
 
-La leçon explique que `docker build` ne voit que son contexte, comment
-l'élargir avec `-f`, et comment en écarter un fichier sensible. Ce cours vous
-fait vérifier ce que le constructeur reçoit vraiment, écrire des exclusions
-avec une exception, extraire d'une image un fichier pourtant supprimé, et
-construire sans aucun contexte.
-
-Vous travaillez dans des répertoires d'essai de votre dossier personnel, avec
-des images `essai-*`. Le challenge porte sur un autre dépôt et un autre
-Dockerfile : vous le ferez seul, à la fin.
+Le **contexte** est le dossier envoyé à Docker. Ce qui n'y est pas n'existe pas pour lui, et ce qui y est peut finir dans l'image.
 
 Page associée : [Écrire un Dockerfile](https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/ecrire-dockerfile/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run images-contexte-de-build
 ```
 
-Vous êtes maintenant connecté à `docker.lab`, une Debian 13 où le moteur
-Docker tourne. Les sorties de ce cours ont été relevées sur cette machine le
-23 novembre 2026, avec Docker Engine 29.9.2.
+Le lab prépare un dépôt dans `/opt/lab-contexte/depot`. Il sert au challenge : **n'y touchez pas pendant le cours**.
 
-## 📦 Exercice 1 : voir ce que le constructeur reçoit
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
 
-Le contexte, c'est ce que `docker build` envoie au constructeur. Pour le voir,
-écrivez un Dockerfile qui copie tout le contexte puis liste ce qu'il a reçu.
-L'option `--progress=plain` affiche la sortie des commandes `RUN`.
+## 📁 1. Un fichier hors du dossier
 
 ```bash
-mkdir -p ~/essai-contexte/journaux ~/essai-contexte/brouillons && cd ~/essai-contexte
-echo rapport > rapport.txt
-echo a > journaux/lundi.log
-echo b > journaux/garder.log
-echo c > brouillons/idee.txt
-cat > Dockerfile <<'EOF'
+mkdir essai-contexte
+cd essai-contexte
+```
+
+Tout se passe dans un dossier d'essai.
+
+```bash
+mkdir appli commun
+echo '2.1' > commun/version.txt
+```
+
+L'image veut un fichier rangé à côté du dossier `appli`.
+
+```bash
+nano appli/Dockerfile
+```
+
+```dockerfile
 FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-COPY . /contexte
-RUN find /contexte -type f | sort
-EOF
-docker build --no-cache --progress=plain -t essai-contexte:1 . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ /contexte|transferring context'
+COPY commun/version.txt /version.txt
+```
+
+```bash
+docker build -q -t essai-contexte:1 appli
 ```
 
 ```text
-#3 transferring context: 2B done
-#5 transferring context: 436B done
-#7 0.125 /contexte/Dockerfile
-#7 0.125 /contexte/brouillons/idee.txt
-#7 0.125 /contexte/journaux/garder.log
-#7 0.125 /contexte/journaux/lundi.log
-#7 0.125 /contexte/rapport.txt
+Dockerfile:2
+--------------------
+   1 |     FROM alpine:3.24.3@sha256:be2656061b53...
+   2 | >>> COPY commun/version.txt /version.txt
+   3 |
+--------------------
+ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref s2ctws82spvpobxp09n21r5rt::i2bh3d6uz8t9hcn9kyvedgggb: "/commun/version.txt": not found
 ```
 
-La première ligne `transferring context` concerne le Dockerfile, la seconde le
-contexte : quelques centaines d'octets. Les cinq fichiers du répertoire sont
-arrivés, Dockerfile compris : un `COPY .` emporte tout ce que le contexte
-contient.
+Le contexte est `appli` : Docker ne voit pas `commun`, même si le fichier existe.
 
-## 🚫 Exercice 2 : exclure par motifs, avec une exception
-
-Un `.dockerignore` accepte des motifs. Écartez le répertoire des brouillons et
-tous les fichiers `.log`, sauf `journaux/garder.log`, que vous rattrapez avec
-un `!`. Puis reconstruisez :
+## 🔭 2. Élargir le contexte
 
 ```bash
-cat > .dockerignore <<'EOF'
-brouillons/
-**/*.log
-!journaux/garder.log
-EOF
-docker build --no-cache --progress=plain -t essai-contexte:2 . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ /contexte'
+docker build -q -f appli/Dockerfile -t essai-contexte:1 .
+docker run --rm essai-contexte:1 cat /version.txt
 ```
 
 ```text
-#7 0.134 /contexte/.dockerignore
-#7 0.134 /contexte/Dockerfile
-#7 0.134 /contexte/journaux/garder.log
-#7 0.134 /contexte/rapport.txt
+sha256:2e5bdff17a60...
+2.1
 ```
 
-`brouillons/` et `lundi.log` ne sont plus envoyés. `garder.log` revient grâce
-à la ligne `!`, qui doit venir **après** le motif qu'elle corrige : les lignes
-se lisent dans l'ordre, et la dernière qui correspond l'emporte. Le
-`.dockerignore` lui-même entre dans l'image, parce que rien ne l'exclut.
+`-f` désigne le Dockerfile, et le dernier argument le contexte : ici tout le dossier courant.
 
-## 🔍 Exercice 3 : un fichier supprimé reste dans l'image
-
-La leçon dit qu'ajouter un `RUN rm` ne retire pas un fichier de l'image. Vérifiez
-le vous-même : copiez une note privée, supprimez-la à l'instruction suivante,
-puis cherchez son contenu dans les couches de l'image.
+## 🕳️ 3. Ce qui part sans qu'on le veuille
 
 ```bash
-mkdir -p ~/essai-couche && cd ~/essai-couche
-echo MotDePasse-Essai-42 > note-privee.txt
-cat > Dockerfile <<'EOF'
+mkdir secrets
+echo 'mot-de-passe' > secrets/jeton
+```
+
+`COPY .` prend tout le contexte.
+
+```bash
+nano appli/Dockerfile
+```
+
+```dockerfile
 FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-COPY note-privee.txt /tmp/
-RUN rm /tmp/note-privee.txt
-EOF
-docker build -q -t essai-couche:1 .
-docker run --rm essai-couche:1 ls -A /tmp | wc -l
-docker history --format '{{.CreatedBy}}' essai-couche:1 | head -3
+COPY . /tout
 ```
-
-```text
-sha256:29f1eb12fb14943246c233acf5ab71ab73ef926810d823403be1a3f7a38412a5
-0
-RUN /bin/sh -c rm /tmp/note-privee.txt # bui…
-COPY note-privee.txt /tmp/ # buildkit
-CMD ["/bin/sh"]
-```
-
-Dans un conteneur lancé depuis l'image, `/tmp` est vide : 0 fichier. Mais
-`docker history` montre que la couche du `COPY` existe toujours, sous celle du
-`RUN rm`. Exportez maintenant l'image avec `docker save`, puis cherchez le mot
-de passe dans chacune de ses couches :
 
 ```bash
-mkdir extrait && docker save essai-couche:1 | tar -x -C extrait
-for c in $(find extrait/blobs -type f); do tar -xOf "$c" 2>/dev/null | grep -a -q MotDePasse-Essai-42 && echo "trouvé dans la couche $(basename "$c" | cut -c1-12)"; done
+docker build -q -f appli/Dockerfile -t essai-contexte:2 .
+docker run --rm essai-contexte:2 find /tout -type f
 ```
 
 ```text
-trouvé dans la couche 4b0310bcf1a4
+sha256:adc101cf2522...
+/tout/commun/version.txt
+/tout/secrets/jeton
+/tout/appli/Dockerfile
 ```
 
-Le mot de passe est lisible dans une couche de l'image. Quiconque récupère
-l'image le retrouve de la même façon. Le `RUN rm` a seulement ajouté une couche
-qui masque le fichier. Seule une exclusion du contexte l'aurait gardé dehors.
+Le jeton est dans l'image : quiconque la reçoit peut le lire.
 
-## 🧱 Exercice 4 : construire sans aucun contexte
+## 🙈 4. Exclure avec .dockerignore
 
-`docker build -` lit le Dockerfile sur l'entrée standard, et n'envoie **aucun**
-contexte. Construisez deux Dockerfile ainsi : l'un ne fait qu'un `RUN`, l'autre
-un `COPY`.
+Ce fichier, à la racine du contexte, liste ce que Docker ne doit pas recevoir.
 
 ```bash
-mkdir -p ~/essai-sans && cd ~/essai-sans
-printf 'FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a\nRUN echo construit sans contexte\n' > Dockerfile.run
-printf 'FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a\nCOPY rapport.txt /\n' > Dockerfile.copy
-docker build -q -t essai-sans:run - < Dockerfile.run
-docker build -t essai-sans:copy - < Dockerfile.copy 2>&1 | tail -1
+nano .dockerignore
 ```
 
 ```text
-sha256:9b3605b0165e869f05b025e042ed49d6dc0ed81550e51616b077818d4a63c4e1
-ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref rkzv83qyclf9yx7nyebxnoute::h2ug2pc3u64fwu6cyb4md7ca9: "/rapport.txt": not found
+secrets
 ```
 
-Le premier se construit : un `RUN` n'a besoin d'aucun fichier. Le second
-échoue avec `not found`, le même message que dans la leçon, alors qu'il n'y a
-pas de faute de frappe : sans contexte, `COPY` n'a rien où chercher. Devant ce
-message, demandez-vous toujours d'abord ce que le constructeur a reçu.
+```bash
+docker build -q -f appli/Dockerfile -t essai-contexte:2 .
+docker run --rm essai-contexte:2 find /tout -type f
+```
+
+```text
+sha256:6ea7d88af9e6...
+/tout/commun/version.txt
+/tout/.dockerignore
+/tout/appli/Dockerfile
+```
+
+`secrets` n'est plus envoyé.
 
 ## 🧹 Nettoyage
 
-Supprimez les images et les répertoires d'essai. La dernière commande compte
-les images `essai-*` qui restent :
-
 ```bash
-cd ~
-docker rmi essai-contexte:1 essai-contexte:2 essai-couche:1 essai-sans:run | grep -c Untagged
-rm -rf ~/essai-contexte ~/essai-couche ~/essai-sans
-docker images --format '{{.Repository}}' | grep -c '^essai-'
+cd
+rm -r essai-contexte
+docker rmi essai-contexte:1 essai-contexte:2
 ```
 
-```text
-4
-0
-```
-
-Plus aucune image d'essai. Quittez ensuite la machine et remettez le lab à
-zéro. `dsoxlab reset` rejoue le nettoyage puis la préparation du lab : vous
-retrouvez exactement l'état de départ du challenge. Il vous demande de
-confirmer : répondez `y`.
-
-```bash
-exit
-dsoxlab reset images-contexte-de-build
-dsoxlab check images-contexte-de-build
-```
-
-```text
-╭─ Résultat : images-contexte-de-build ─╮
-│  0 / 100 pts                          │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests      │
-╰───────────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge vous attend, intact.
+Les images et le dossier d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : faire construire une application dont le Dockerfile
-réclame un fichier partagé hors de son répertoire, sans laisser entrer dans
-l'image un secret qui se trouve à côté.
+À vous : une construction échoue sur un fichier qui existe.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge images-contexte-de-build
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run images-contexte-de-build
-dsoxlab challenge images-contexte-de-build
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check images-contexte-de-build
 ```

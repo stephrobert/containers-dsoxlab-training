@@ -1,221 +1,204 @@
-# Vérifier la signature d'une archive et l'identité de son signataire
+# Vérifier qui a signé une archive
 
-La leçon signe une archive avec une autorité locale et vérifie en deux temps.
-Ce cours montre les contrôles qui acceptent à tort : un certificat périmé, un
-outil qui rend 0, une identité comparée trop vite, une clé sous deux noms, et
-un fichier changé après le contrôle.
-
-Vous travaillez dans `~/essai-signature`, avec votre propre autorité. Le
-challenge porte sur `/opt/lab-image-signature` : n'utilisez ni ses clés ni ses
-certificats pendant le cours.
+Une somme de contrôle détecte un fichier changé, mais n'identifie personne. Une **signature** prouve qu'une clé précise a signé ces octets, et un **certificat** relie cette clé à une identité.
 
 Page associée : [Vérifier ce que contient une image, et qui l'a signée](https://www.stephane-robert.info/docs/conteneurisation/supply-chain-images/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run images-signature-identite
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. `certifie` crée un
-certificat signé par l'autorité : nom, identité, fichier de clé, durée en
-jours. **Gardez le même terminal jusqu'au nettoyage** : les variables
-n'existent que dans lui.
+Le lab prépare un service dans `/opt/lab-image-signature`. Il sert au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🔢 1. Une somme ne suffit pas
 
 ```bash
-mkdir -p ~/essai-signature && cd ~/essai-signature
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj /CN=essai-ca 2> /dev/null
-certifie() {
-  [ -e "$3" ] || openssl genrsa -out "$3" 2048 2> /dev/null
-  openssl req -new -key "$3" -subj "/CN=$1" -out "$1.csr"
-  printf 'subjectAltName=%s\n' "$2" > "$1.ext"
-  openssl x509 -req -in "$1.csr" -CA ca.crt -CAkey ca.key -days "$4" -extfile "$1.ext" -out "$1.crt" 2> /dev/null
-}
-certifie equipe URI:spiffe://essai/equipe equipe.key 10
-docker save "$IMAGE" -o archive.tar
-openssl dgst -sha256 -sign equipe.key -out archive.sig archive.tar
-openssl x509 -in equipe.crt -pubkey -noout > equipe.pub
-openssl dgst -sha256 -verify equipe.pub -signature archive.sig archive.tar
+mkdir essai-signature
+cd essai-signature
+```
+
+Tout se passe dans un dossier d'essai.
+
+```bash
+echo livraison > colis.txt
+sha256sum colis.txt > colis.sha256
+echo piege > colis.txt
+sha256sum colis.txt > colis.sha256
+sha256sum -c colis.sha256
 ```
 
 ```text
-29.9.2
+colis.txt: OK
+```
+
+Quelqu'un a changé le colis **et** republié la somme : le contrôle dit `OK`. La somme prouve que le fichier n'a pas changé depuis qu'on l'a calculée, pas qui l'a calculée.
+
+## ✍️ 2. Signer et vérifier
+
+```bash
+echo livraison > colis.txt
+openssl genrsa -out equipe.key 2048
+openssl pkey -in equipe.key -pubout -out equipe.pub
+openssl dgst -sha256 -sign equipe.key -out colis.sig colis.txt
+openssl dgst -sha256 -verify equipe.pub -signature colis.sig colis.txt
+```
+
+```text
 Verified OK
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 25
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
+`equipe.key` est la clé privée : elle reste secrète. `equipe.pub` est la clé publique : on la partage. On signe avec la privée, on vérifie avec la publique.
 
-## ⏳ Exercice 1 : un certificat périmé
-
-Vérifiez un certificat d'un jour à la date d'aujourd'hui, puis à une date plus
-lointaine :
+## 🩹 3. Un octet change
 
 ```bash
-certifie courte URI:spiffe://essai/equipe courte.key 1
+echo autre > colis.txt
+openssl dgst -sha256 -verify equipe.pub -signature colis.sig colis.txt
+echo "code : $?"
+```
+
+```text
+Verification failure
+code : 1
+```
+
+`Verification failure`, code `1`. La signature ne vaut que pour les octets exacts qu'on a signés.
+
+```bash
+echo livraison > colis.txt
+```
+
+## 🎭 4. Une autre clé signe
+
+```bash
+openssl genrsa -out intrus.key 2048
+openssl dgst -sha256 -sign intrus.key -out intrus.sig colis.txt
+openssl dgst -sha256 -verify equipe.pub -signature intrus.sig colis.txt
+echo "code : $?"
+```
+
+```text
+Verification failure
+code : 1
+```
+
+La signature est bien formée, mais elle ne vient pas de la clé de l'équipe : refus.
+
+## 🏛️ 5. Une autorité atteste l'identité
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj /CN=essai-ca 2> /dev/null
+```
+
+La **CA** (autorité de certification) est celle en qui on a confiance. Son certificat `ca.crt` est la racine.
+
+```bash
+openssl req -new -key equipe.key -subj /CN=equipe -out equipe.csr
+echo 'subjectAltName=URI:spiffe://essai/equipe' > equipe.ext
+openssl x509 -req -in equipe.csr -CA ca.crt -CAkey ca.key -days 10 -extfile equipe.ext -out equipe.crt 2>&1 | tail -1
+```
+
+```text
+subject=CN=equipe
+```
+
+La CA signe la clé de l'équipe et y colle l'identité `spiffe://essai/equipe`.
+
+```bash
+openssl verify -CAfile ca.crt equipe.crt
+openssl x509 -in equipe.crt -noout -ext subjectAltName
+```
+
+```text
+equipe.crt: OK
+X509v3 Subject Alternative Name:
+    URI:spiffe://essai/equipe
+```
+
+`OK` : le certificat remonte bien à la CA. Puis on lit l'identité qu'il porte.
+
+## 🪪 6. Un certificat que personne n'a signé
+
+```bash
+openssl req -x509 -key intrus.key -subj /CN=equipe -addext subjectAltName=URI:spiffe://essai/equipe -days 10 -out faux.crt
+openssl verify -CAfile ca.crt faux.crt
+echo "code : $?"
+```
+
+```text
+error 18 at 0 depth lookup: self-signed certificate
+error faux.crt: verification failed
+code : 2
+```
+
+Le faux certificat affiche la même identité, mais il s'est signé lui-même : il ne remonte pas à la CA, donc refus.
+
+## 👤 7. Valide, mais pas la bonne identité
+
+```bash
+openssl req -new -key intrus.key -subj /CN=stagiaire -out stagiaire.csr
+echo 'subjectAltName=URI:spiffe://essai/stagiaire' > stagiaire.ext
+openssl x509 -req -in stagiaire.csr -CA ca.crt -CAkey ca.key -days 10 -extfile stagiaire.ext -out stagiaire.crt 2> /dev/null
+openssl verify -CAfile ca.crt stagiaire.crt
+openssl x509 -in stagiaire.crt -noout -ext subjectAltName
+```
+
+```text
+stagiaire.crt: OK
+X509v3 Subject Alternative Name:
+    URI:spiffe://essai/stagiaire
+```
+
+Ce certificat est valide pour la CA, mais l'identité est `stagiaire`. La chaîne ne suffit pas : il faut aussi comparer l'identité, mot pour mot, avec celle qu'on approuve.
+
+## ⌛ 8. Un certificat périmé
+
+```bash
+openssl x509 -req -in equipe.csr -CA ca.crt -CAkey ca.key -days 1 -extfile equipe.ext -out courte.crt 2> /dev/null
 openssl verify -CAfile ca.crt courte.crt
-openssl verify -CAfile ca.crt -attime "$(date -d '+3 days' +%s)" courte.crt 2>&1 | grep -o 'certificate has expired'
-openssl dgst -sha256 -sign courte.key -out courte.sig archive.tar
-openssl x509 -in courte.crt -pubkey -noout > courte.pub
-openssl dgst -sha256 -verify courte.pub -signature courte.sig archive.tar
+openssl verify -CAfile ca.crt -attime "$(date -d '+3 days' +%s)" courte.crt
 ```
 
 ```text
 courte.crt: OK
-certificate has expired
-Verified OK
+error 10 at 0 depth lookup: certificate has expired
 ```
 
-`dgst -verify` ne connaît que la clé : il dira toujours que la signature est
-bonne, même périmée. La date se contrôle avec le certificat, par `openssl
-verify`. `-attime` permet d'essayer une date, donc de prévoir.
-
-## 🎭 Exercice 2 : un outil qui rend 0
-
-Demandez l'identité d'un certificat qui n'en a pas, et lisez le code de sortie
-:
-
-```bash
-openssl x509 -in ca.crt -noout -ext subjectAltName 2> /dev/null; echo "code: $?"
-openssl x509 -in equipe.crt -noout -ext subjectAltName; echo "code: $?"
-echo abime > faux.sig
-openssl dgst -sha256 -verify equipe.pub -signature faux.sig archive.tar 2> /dev/null; echo "code: $?"
-openssl verify -CAfile ca.crt absent.crt > /dev/null 2>&1; echo "code: $?"
-```
-
-```text
-code: 0
-X509v3 Subject Alternative Name:
-    URI:spiffe://essai/equipe
-code: 0
-Verification failure
-code: 1
-code: 2
-```
-
-Le certificat sans identité rend 0, comme l'autre : seul le texte diffère, et
-il n'est pas sur la sortie attendue. Un programme qui ne lit que le code
-accepterait une identité vide. Exigez une valeur, puis comparez-la.
-
-## 🔍 Exercice 3 : une identité comparée trop vite
-
-Créez une identité qui commence comme la bonne, une seconde qui en cache une
-autre, et cherchez la bonne :
-
-```bash
-certifie voisine URI:spiffe://essai/equipe-invitee voisine.key 10
-certifie double URI:spiffe://essai/autre,URI:spiffe://essai/equipe double.key 10
-for c in equipe voisine double; do
-  openssl x509 -in $c.crt -noout -ext subjectAltName | grep -q 'spiffe://essai/equipe' && echo "$c : trouve par grep"
-  echo "   identites : $(openssl x509 -in $c.crt -noout -ext subjectAltName | tail -n +2 | tr -d ' ')"
-done
-```
-
-```text
-equipe : trouve par grep
-   identites : URI:spiffe://essai/equipe
-voisine : trouve par grep
-   identites : URI:spiffe://essai/equipe-invitee
-double : trouve par grep
-   identites : URI:spiffe://essai/autre,URI:spiffe://essai/equipe
-```
-
-La recherche de texte accepte les trois. La première erreur vient d'un début
-commun, la seconde d'un certificat qui porte plusieurs identités. Décidez de la
-règle avant d'écrire le contrôle : ici, une seule identité, et égale.
-
-## 👯 Exercice 4 : une clé sous deux noms
-
-Faites certifier la même clé sous une autre identité, et vérifiez la signature
-avec les deux certificats :
-
-```bash
-certifie invite URI:spiffe://essai/invite equipe.key 10
-openssl x509 -in invite.crt -pubkey -noout > invite.pub
-openssl dgst -sha256 -verify invite.pub -signature archive.sig archive.tar
-cmp equipe.pub invite.pub && echo 'meme cle'
-for c in equipe invite; do openssl x509 -in $c.crt -noout -fingerprint -sha256 | cut -c1-40; done | sort -u | wc -l
-```
-
-```text
-Verified OK
-meme cle
-2
-```
-
-La signature est bonne avec les deux : elle lie une clé, pas un nom. C'est le
-certificat présenté qui donne le nom. Il faut donc le contrôler à chaque fois,
-et ne jamais l'extraire d'un fichier fourni par l'auteur sans le rattacher à
-l'autorité.
-
-## ⏱️ Exercice 5 : un fichier changé après le contrôle
-
-Vérifiez l'archive, changez-la, et chargez-la quand même ; puis ajoutez-lui
-seulement un octet :
-
-```bash
-cp archive.tar recue.tar
-controle() { openssl dgst -sha256 -verify equipe.pub -signature archive.sig "$1" 2> /dev/null; }
-controle recue.tar && docker pull -q busybox:1.36.1 > /dev/null && docker save busybox:1.36.1 -o recue.tar && docker load -q -i recue.tar
-cp archive.tar recue.tar && printf x >> recue.tar
-docker load -q -i recue.tar | cut -c1-40
-controle recue.tar
-docker rmi busybox:1.36.1 > /dev/null
-```
-
-```text
-Verified OK
-Loaded image: busybox:1.36.1
-Loaded image ID: sha256:be2656061b536c18
-Verification failure
-```
-
-Le premier chargement n'a plus rien à voir avec ce qui a été vérifié. Copiez
-d'abord l'archive là où personne d'autre n'écrit, puis contrôlez et chargez
-cette copie. L'octet ajouté ne gêne pas `docker load`, mais la signature le
-voit.
+Aujourd'hui `OK`. Dans trois jours : `certificate has expired`. `-attime` simule une autre date.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-rm -rf ~/essai-signature
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+cd
+rm -r essai-signature
 ```
 
-```text
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset images-signature-identite
-dsoxlab check images-signature-identite
-```
-
-```text
-╭─ Résultat : images-signature-identite ─╮
-│  0 / 100 pts                           │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests       │
-╰────────────────────────────────────────╯
-```
-
-0 sur 3 : c'est le résultat attendu. Le challenge est prêt.
+Le dossier d'essai a disparu, avec les clés d'essai.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : une porte à écrire, qui n'ouvre qu'au bon signataire.
+À vous : écrire un vérificateur qui n'accepte que la bonne signature, avec la bonne identité, rattachée à la CA.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge images-signature-identite
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run images-signature-identite
-dsoxlab challenge images-signature-identite
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check images-signature-identite
 ```

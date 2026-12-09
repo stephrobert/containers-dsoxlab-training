@@ -1,247 +1,174 @@
-# Order a Dockerfile for the cache
+# Order a Dockerfile to keep the cache
 
-The lesson shows how the builder decides to reuse a layer, in which order to
-write the instructions, and how a `.dockerignore` keeps the cache stable.
-This course has you see three things it does not show: the position of an
-`ARG` can make an installation run again, a `RUN` can stay frozen by the
-cache and be refreshed from a chosen point, and `docker builder prune` does
-not empty the cache your images still use.
+Docker reuses a step as long as nothing changed before it. The order of the lines decides the build time.
 
-You work in `~/essai-cache`, with `essai-cache:*` images. The challenge uses
-another application and another Dockerfile: you will do it on your own, at
-the end.
-
-Related page: [Dockerfile best practices](https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/dockerfile-bonnes-pratiques/) (in French).
+Related page: [Dockerfile best practices (in French)](https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/dockerfile-bonnes-pratiques/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run images-ordre-des-couches
 ```
 
-You are now connected to `docker.lab`, a Debian 13 machine where the Docker
-engine runs. Create the scratch directory, store the base image in a
-variable, and define a small `etapes` function. It reads the output of a
-build and prints each step, followed by `CACHED` when the builder reused it.
-**Keep the same terminal until the clean-up**: the variable and the function
-only exist in it.
+The lab prepares a project in `/opt/lab-couches/appli`. It belongs to the challenge: **do not touch it during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 📁 1. A small project
 
 ```bash
-mkdir -p ~/essai-cache && cd ~/essai-cache
-ALPINE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-etapes() { awk '/^#[0-9]+ \[[0-9]\/[0-9]\]/ { n=$1; sub(/^#[0-9]+ /, ""); if ($0 !~ /^\[1\//) { ligne[n]=$0; ordre[++k]=n } next } /^#[0-9]+ CACHED/ { cache[$1]=1 } END { for (i=1;i<=k;i++) print ligne[ordre[i]] (cache[ordre[i]] ? "  CACHED" : "") }'; }
+mkdir essai-couches
+cd essai-couches
 ```
 
-The outputs in this course were captured on this machine on 23 November
-2026, with Docker Engine 29.9.2.
-
-## 🏷️ Exercise 1: the position of an `ARG`
-
-An `ARG` is a value passed to the build with `--build-arg`. It is visible to
-the `RUN` instructions that follow it, and changing it can make them run
-again. Write a Dockerfile that declares `ETIQUETTE` at the top, before an
-installation that does not use it. Build once, then build again with a new,
-unique value taken from the clock:
+Everything happens in a practice folder.
 
 ```bash
-cat > Dockerfile.haut <<EOF
-FROM $ALPINE
-ARG ETIQUETTE=a
-RUN apk add --no-cache jq >/dev/null && jq --version
-RUN echo "etiquette=\$ETIQUETTE" > /etiquette
-EOF
-docker build -q -t essai-cache:haut -f Dockerfile.haut . >/dev/null
-docker build --progress=plain -t essai-cache:haut -f Dockerfile.haut --build-arg ETIQUETTE="$(date +%s)" . 2>&1 | etapes
+date +%N > besoins.txt
+date +%N > code.sh
+```
+
+`date +%N` writes a different number each time: it imitates an edit.
+
+`COPY . /app` copies the whole folder. `sleep 5` imitates a long install.
+
+```bash
+nano Dockerfile
+```
+
+```dockerfile
+FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+COPY . /app
+RUN sleep 5 && echo installation faite
+```
+
+## 🐌 2. See the problem
+
+```bash
+docker build --progress=plain -t essai-couches:1 .
 ```
 
 ```text
-[2/3] RUN apk add --no-cache jq >/dev/null && jq --version
-[3/3] RUN echo "etiquette=1795458824" > /etiquette
+#5 [1/3] FROM docker.io/library/alpine:3.24.3@sha256:be2656061b53...
+#5 CACHED
+#6 [2/3] COPY . /app
+#7 [3/3] RUN sleep 5 && echo installation faite
+#7 5.171 installation faite
+#7 DONE 5.2s
 ```
 
-The `jq` installation ran again, although it does not use `ETIQUETTE`:
-declared above it, the value is part of its environment, and so of what the
-builder compares. Move the `ARG` right before the step that uses it, and try
-again:
+`--progress=plain` shows every step.
 
 ```bash
-cat > Dockerfile.bas <<EOF
-FROM $ALPINE
-RUN apk add --no-cache jq >/dev/null && jq --version
-ARG ETIQUETTE=a
-RUN echo "etiquette=\$ETIQUETTE" > /etiquette
-EOF
-docker build -q -t essai-cache:bas -f Dockerfile.bas . >/dev/null
-docker build --progress=plain -t essai-cache:bas -f Dockerfile.bas --build-arg ETIQUETTE="$(date +%s)" . 2>&1 | etapes
+date +%N > code.sh
+docker build --progress=plain -t essai-couches:1 .
 ```
 
 ```text
-[2/3] RUN apk add --no-cache jq >/dev/null && jq --version  CACHED
-[3/3] RUN echo "etiquette=1795458826" > /etiquette
+#5 [1/3] FROM docker.io/library/alpine:3.24.3@sha256:be2656061b53...
+#5 CACHED
+#6 [2/3] COPY . /app
+#7 [3/3] RUN sleep 5 && echo installation faite
+#7 5.153 installation faite
+#7 DONE 5.2s
 ```
 
-This time, the installation is served by the cache, and only the last step
-runs again. An `ARG` is therefore declared as close as possible to the step
-that uses it, just as a file is copied as close as possible to the step that
-reads it.
+Only the code changed, yet the install runs again: it comes after the `COPY` of the whole folder.
 
-## 🕰️ Exercise 2: a frozen `RUN`, and refreshing it from a point
+## 🔀 3. Change the order
 
-The lesson warns that a `RUN` whose text does not change is always served by
-the cache. Make it visible with a command that records the time. The
-Dockerfile records two times, separated by an `ARG RAFRAICHIR`:
+Copy first what rarely changes, install, then copy the code.
 
 ```bash
-cat > Dockerfile.date <<EOF
-FROM $ALPINE
-RUN date +%H:%M:%S > /construit-a
-ARG RAFRAICHIR=0
-RUN date +%H:%M:%S > /rafraichi-a
-EOF
-docker build -q -t essai-cache:date -f Dockerfile.date . >/dev/null
-docker run --rm essai-cache:date cat /construit-a /rafraichi-a
-sleep 3; docker build -q -t essai-cache:date -f Dockerfile.date . >/dev/null
-docker run --rm essai-cache:date cat /construit-a /rafraichi-a
-sleep 3; docker build -q -t essai-cache:date -f Dockerfile.date --build-arg RAFRAICHIR="$(date +%s)" . >/dev/null
-docker run --rm essai-cache:date cat /construit-a /rafraichi-a
+nano Dockerfile
+```
+
+```dockerfile
+FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+COPY besoins.txt /app/
+RUN sleep 5 && echo installation faite
+COPY code.sh /app/
+```
+
+```bash
+docker build --progress=plain -t essai-couches:2 .
 ```
 
 ```text
-18:31:41
-18:33:47
-18:31:41
-18:33:47
-18:31:41
-18:33:55
+#5 [1/4] FROM docker.io/library/alpine:3.24.3@sha256:be2656061b53...
+#5 CACHED
+#6 [2/4] COPY besoins.txt /app/
+#7 [3/4] RUN sleep 5 && echo installation faite
+#7 5.145 installation faite
+#7 DONE 5.2s
+#8 [4/4] COPY code.sh /app/
 ```
 
-The second build gives the same times as the first: nothing ran, both
-layers come from the cache. On the third one, the value of `RAFRAICHIR`
-changes: the second time is new, the first one is still that of the very
-first build. Placed right before the steps to refresh (a package update, for
-example), such an `ARG` makes them run again without rebuilding everything
-else. `--no-cache`, on the other hand, rebuilds everything.
-
-## 🧹 Exercise 3: what `docker builder prune` really empties
-
-`docker builder prune` deletes the build cache. Run it, then rebuild
-`essai-cache:bas` with a value already built:
+## 🚀 4. The cache works
 
 ```bash
-docker build -q -t essai-cache:bas -f Dockerfile.bas --build-arg ETIQUETTE=b . >/dev/null
-docker builder prune -f | tail -1
-docker build --progress=plain -t essai-cache:bas -f Dockerfile.bas --build-arg ETIQUETTE=b . 2>&1 | etapes
+date +%N > code.sh
+docker build --progress=plain -t essai-couches:2 .
 ```
 
 ```text
-Total:	2.876MB
-[2/3] RUN apk add --no-cache jq >/dev/null && jq --version  CACHED
-[3/3] RUN echo "etiquette=b" > /etiquette  CACHED
+#5 [1/4] FROM docker.io/library/alpine:3.24.3@sha256:be2656061b53...
+#6 [2/4] COPY besoins.txt /app/
+#6 CACHED
+#7 [3/4] RUN sleep 5 && echo installation faite
+#7 CACHED
+#8 [4/4] COPY code.sh /app/
 ```
 
-The clean-up freed a little space, and yet everything stayed in the cache.
-The layers of the `essai-cache:bas` image still exist, and the builder reuses
-them. Delete the image first, then try again:
+`CACHED` in front of the install: it does not run again. Only the code copy does.
+
+## 📚 5. See the layers
 
 ```bash
-docker rmi essai-cache:bas >/dev/null
-docker builder prune -f | tail -1
-docker build --progress=plain -t essai-cache:bas -f Dockerfile.bas --build-arg ETIQUETTE=b . 2>&1 | etapes
+docker history essai-couches:2
 ```
 
 ```text
-Total:	1.409MB
-[2/3] RUN apk add --no-cache jq >/dev/null && jq --version
-[3/3] RUN echo "etiquette=b" > /etiquette
+IMAGE          CREATED                  CREATED BY                                      SIZE      COMMENT
+4bb12d3419c8   Less than a second ago   COPY code.sh /app/ # buildkit                   12.3kB    buildkit.dockerfile.v0
+<missing>      1 second ago             RUN /bin/sh -c sleep 5 && echo installation …   4.1kB     buildkit.dockerfile.v0
+<missing>      6 seconds ago            COPY besoins.txt /app/ # buildkit               12.3kB    buildkit.dockerfile.v0
+<missing>      6 weeks ago              CMD ["/bin/sh"]                                 0B        buildkit.dockerfile.v0
+<missing>      6 weeks ago              ADD alpine-minirootfs-3.24.3-x86_64.tar.gz /…   9.08MB    buildkit.dockerfile.v0
 ```
 
-This time, both steps run again. `docker builder prune` only removes the
-cache that no image uses: to really start from scratch, delete the images,
-or build with `--no-cache`.
+Each line is a layer, newest on top.
 
-## 🚫 Exercise 4: a step placed too high
-
-By moving steps up, one ends up above the file it needs. Cause the failure, then
-fix the order:
+## 🧹 Clean up
 
 ```bash
-echo 'echo "outil prêt"' > outil.sh
-cat > Dockerfile.faux <<EOF
-FROM $ALPINE
-RUN echo preparation-\$(date +%s) > /preparation
-RUN sh /outil.sh
-COPY outil.sh /outil.sh
-EOF
-docker build -t essai-cache:ordre -f Dockerfile.faux . 2>&1 | grep -oE "can't open.*|exit code: [0-9]+" | sort -u
-cat > Dockerfile.juste <<EOF
-FROM $ALPINE
-RUN echo preparation-\$(date +%s) > /preparation
-COPY outil.sh /outil.sh
-RUN sh /outil.sh
-EOF
-docker build --progress=plain -t essai-cache:ordre -f Dockerfile.juste . 2>&1 | etapes
+cd
+rm -r essai-couches
+docker rmi essai-couches:1 essai-couches:2
 ```
 
-```text
-can't open '/outil.sh': No such file or directory
-exit code: 2
-[2/4] RUN echo preparation-$(date +%s) > /preparation  CACHED
-[3/4] COPY outil.sh /outil.sh
-[4/4] RUN sh /outil.sh
-```
-
-The message blames a file that does exist on your disk: it is not in the image yet
-at that point. In the second build, the `preparation` step is served by the cache:
-a build that fails keeps the steps that succeeded before the failure. Fixing a
-Dockerfile therefore does not start everything over.
-
-## 🧹 Clean-up
-
-Delete the scratch images and directory. The last command counts the
-`essai-*` images left:
-
-```bash
-cd ~
-docker rmi essai-cache:haut essai-cache:bas essai-cache:date essai-cache:ordre | grep -c Untagged
-rm -rf ~/essai-cache
-docker images --format '{{.Repository}}' | grep -c '^essai-'
-```
-
-```text
-4
-0
-```
-
-No scratch image left. Then leave the machine and reset the lab.
-`dsoxlab reset` replays the clean-up and then the lab preparation: you get
-back exactly the starting state of the challenge. It asks you to confirm:
-answer `y`.
-
-```bash
-exit
-dsoxlab reset images-ordre-des-couches
-dsoxlab check images-ordre-des-couches
-```
-
-```text
-╭─ Result: images-ordre-des-couches ─╮
-│  0 / 100 pts                       │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests   │
-╰────────────────────────────────────╯
-```
-
-0 out of 4: that is the expected result. The challenge is waiting for you,
-untouched.
+The practice images and folder are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: reorder the Dockerfile of an application
-so that a code change no longer runs the installation again, while a
-dependency change still does.
+Your turn: a build redoes everything at each change.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge images-ordre-des-couches
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run images-ordre-des-couches
-dsoxlab challenge images-ordre-des-couches
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check images-ordre-des-couches
 ```

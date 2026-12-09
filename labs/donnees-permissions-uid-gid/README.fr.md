@@ -1,193 +1,170 @@
-# Deux conteneurs, un volume, des droits qui tiennent
+# Pourquoi un conteneur ne peut pas écrire
 
-La leçon aligne un groupe partagé, montre le setgid et le masque de création.
-Ce cours ajoute cinq gestes : un numéro qui change de nom, un compte absent, un
-groupe absent, la suppression du fichier d'un autre, et le propriétaire d'un
-fichier copié.
-
-Vous travaillez dans `~/essai-droits`, sur le volume `essai-commun` et des
-conteneurs `essai-*`. Le challenge porte sur `collecte`, `controle`, `visiteur`
-et `/srv/echanges` : n'y touchez pas pendant le cours.
+Un `Permission denied` sur un dossier partagé vient presque toujours des numéros d'utilisateur et de groupe. Vous allez les lire et les corriger, sur un dossier d'essai.
 
 Page associée : [Droits sur un volume Docker : trois causes courantes d'un accès refusé](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/droits-sur-un-volume/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run donnees-permissions-uid-gid
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne, et l'image d'Alpine est
-sur la machine. **Gardez le même terminal jusqu'au nettoyage** : les variables
-n'existent que dans lui.
+Le lab prépare `/srv/echanges` et les conteneurs `collecte`, `controle` et `visiteur`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🪪 1. Qui est le conteneur ?
 
 ```bash
-mkdir -p ~/essai-droits && cd ~/essai-droits
-IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker version --format '{{.Server.Version}}'
+docker run --rm alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a id
+docker run --rm --user 3001:3500 alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a id
 ```
 
 ```text
-29.9.2
+uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
+uid=3001 gid=3500 groups=3500
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
+Linux ne connaît que des numéros : `uid` pour l'utilisateur, `gid` pour le groupe. Sans `--user`, ce conteneur est root (`0`).
 
-## 🏷️ Exercice 1 : un numéro, deux noms
-
-Créez un fichier dans un conteneur sous un compte qui porte le même numéro que
-le vôtre :
+## ⛔ 2. L'accès refusé
 
 ```bash
-id -un
-docker run --rm -v "$PWD:/d" "$IMAGE" sh -c "adduser -D -u $(id -u) paul; su paul -c 'touch /d/note'; ls -l /d/note | awk '{print \$3}'"
-ls -l note | awk '{print $3}'
-ls -ln note | awk '{print $3}'
+sudo mkdir /srv/essai-depot
+ls -ld /srv/essai-depot
 ```
 
 ```text
-ansible
-paul
-ansible
-1001
+drwxr-xr-x 2 root root 4096 Dec  8 23:03 /srv/essai-depot
 ```
 
-Le conteneur affiche `paul`, l'hôte affiche votre compte, et c'est le même
-fichier. Seul le numéro est enregistré : chaque système le traduit avec son
-propre fichier de comptes. Pour comparer des droits, lisez les numéros.
-
-## 👤 Exercice 2 : un compte absent de l'image
-
-Demandez un compte par son nom, puis par un numéro que l'image ne connaît pas :
+Le dossier appartient à `root`, et seul lui peut y écrire (`drwxr-xr-x`).
 
 ```bash
-docker run --rm --user paul "$IMAGE" id 2>&1 | grep -o 'unable to find user.*'
-docker run --rm --user 4343 "$IMAGE" id
+docker run --rm --user 3001:3500 -v /srv/essai-depot:/depot alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a touch /depot/un
 ```
 
 ```text
-unable to find user paul: no matching entries in passwd file
-uid=4343 gid=0(root) groups=0(root)
+touch: /depot/un: Permission denied
 ```
 
-Un nom se cherche dans l'image : absent, il empêche le conteneur de démarrer.
-Un numéro est toujours accepté. Un compte demandé par son nom signale donc une
-erreur que le numéro laisserait passer.
+Le montage ne change pas les droits : l'utilisateur 3001 n'est ni propriétaire ni root.
 
-## 👥 Exercice 3 : un groupe absent de l'image
-
-Même essai avec un groupe supplémentaire :
+## 👥 3. Donner l'écriture à un groupe
 
 ```bash
-docker run --rm --user 4343 --group-add equipage "$IMAGE" id 2>&1 | grep -io 'unable to find group.*'
-docker run --rm --user 4343 --group-add 5151 "$IMAGE" id
+sudo chgrp 3500 /srv/essai-depot
+sudo chmod 775 /srv/essai-depot
+ls -ld /srv/essai-depot
 ```
 
 ```text
-unable to find group equipage: no matching entries in group file
-uid=4343 gid=0(root) groups=0(root),5151
+drwxrwxr-x 2 root 3500 4096 Dec  8 23:03 /srv/essai-depot
 ```
 
-`--group-add` suit la même règle. Le numéro 5151 apparaît dans `groups`, à côté
-du groupe principal, resté à 0 (root) : `--user 4343` n'a fixé que
-l'utilisateur.
-
-## 🗑️ Exercice 4 : supprimer le fichier d'un autre
-
-Deux comptes écrivent dans un répertoire ouvert à tous, comme `/tmp`. Le second
-supprime le fichier du premier, puis recommence avec le bit collant (`t`) :
+`chgrp` change le groupe du dossier, `775` donne l'écriture à ce groupe, et à lui seul en plus du propriétaire.
 
 ```bash
-commun() { docker run --rm --user "$1" -v essai-commun:/c "$IMAGE" sh -c "$2"; }
-commun 0:0 'chmod 777 /c'
-commun 4343:5151 'echo a > /c/premier'
-commun 4444:5151 'rm -f /c/premier && echo supprime'
-commun 0:0 'chmod 1777 /c; stat -c %A /c'
-commun 4343:5151 'echo a > /c/premier'
-commun 4444:5151 'rm -f /c/premier'; echo "code: $?"
+docker run --rm --user 3001:3500 -v /srv/essai-depot:/depot alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a touch /depot/un
+ls -ln /srv/essai-depot
 ```
 
 ```text
-supprime
-drwxrwxrwt
-rm: can't remove '/c/premier': Operation not permitted
-code: 1
+total 0
+-rw-r--r-- 1 3001 3500 0 Dec  8 23:03 un
 ```
 
-Supprimer un fichier demande le droit d'écrire dans le répertoire, pas dans le
-fichier. Le bit collant restreint la suppression au propriétaire du fichier et
-à celui du répertoire. C'est le réglage de `/tmp`.
-
-## 📥 Exercice 5 : le propriétaire d'un fichier copié
-
-Copiez un fichier de l'hôte dans un conteneur non root, sans puis avec l'option
-`-a` :
+## ➕ 4. Un groupe supplémentaire
 
 ```bash
-echo reglage > conf.txt
-docker run -d --name essai-cible --user 4343 "$IMAGE" sleep 600 > /dev/null
-docker cp -q conf.txt essai-cible:/tmp/sans
-docker cp -q -a conf.txt essai-cible:/tmp/avec
-docker exec essai-cible stat -c '%u:%g %n' /tmp/sans /tmp/avec
-docker exec essai-cible sh -c 'echo x >> /tmp/sans'
+docker run --rm --user 3002:3002 --group-add 3500 -v /srv/essai-depot:/depot alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a touch /depot/deux
+ls -ln /srv/essai-depot
 ```
 
 ```text
-1001:1001 /tmp/sans
-4343:0 /tmp/avec
-sh: can't create /tmp/sans: Permission denied
+total 0
+-rw-r--r-- 1 3002 3002 0 Dec  8 23:03 deux
+-rw-r--r-- 1 3001 3500 0 Dec  8 23:03 un
 ```
 
-Sans option, le fichier garde les numéros de l'hôte : l'application peut le
-lire, pas le modifier. Avec `-a`, il est donné à l'utilisateur du conteneur,
-4343, et à son groupe principal, 0. La documentation de `docker container cp`
-décrit l'inverse : root sans option, les numéros de la source avec `-a`. Sur
-Docker 29.9.2, c'est la mesure ci-dessus qui se vérifie. Contrôlez toujours le
-propriétaire après une copie.
+`--group-add` ajoute un groupe au conteneur : il peut écrire. Mais `deux` appartient au groupe `3002`, le groupe principal de son auteur.
+
+## 🧲 5. Faire hériter le groupe du dossier
+
+```bash
+sudo chmod 2775 /srv/essai-depot
+ls -ld /srv/essai-depot
+docker run --rm --user 3002:3002 --group-add 3500 -v /srv/essai-depot:/depot alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a touch /depot/trois
+ls -ln /srv/essai-depot
+```
+
+```text
+drwxrwsr-x 2 root 3500 4096 Dec  8 23:03 /srv/essai-depot
+total 0
+-rw-r--r-- 1 3002 3002 0 Dec  8 23:03 deux
+-rw-r--r-- 1 3002 3500 0 Dec  8 23:03 trois
+-rw-r--r-- 1 3001 3500 0 Dec  8 23:03 un
+```
+
+Le `2` devant ajoute le **setgid** (le `s` dans les droits) : tout nouveau fichier prend le groupe du dossier. `deux`, créé avant, ne change pas.
+
+## 📝 6. Un fichier qui existe déjà
+
+```bash
+echo debut | sudo tee /srv/essai-depot/journal
+docker run --rm --user 3001:3500 -v /srv/essai-depot:/depot alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sh -c 'echo suite >> /depot/journal'
+```
+
+```text
+debut
+sh: can't create /depot/journal: Permission denied
+```
+
+Les droits du dossier ne s'appliquent pas aux fichiers déjà là : celui-ci appartient à `root` et reste fermé.
+
+```bash
+sudo chgrp 3500 /srv/essai-depot/journal
+sudo chmod 664 /srv/essai-depot/journal
+docker run --rm --user 3001:3500 -v /srv/essai-depot:/depot alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sh -c 'echo suite >> /depot/journal'
+cat /srv/essai-depot/journal
+```
+
+```text
+debut
+suite
+```
+
+On corrige le fichier lui-même. Évitez `chmod 777` : il ouvre le dossier à tout le monde.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker rm -f essai-cible > /dev/null
-docker volume rm essai-commun
-rm -r ~/essai-droits
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+sudo rm -r /srv/essai-depot
 ```
 
-```text
-essai-commun
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset donnees-permissions-uid-gid
-dsoxlab check donnees-permissions-uid-gid
-```
-
-```text
-╭─ Résultat : donnees-permissions-uid-gid ─╮
-│  0 / 100 pts                             │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests         │
-╰──────────────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
+Le dossier d'essai a disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : corriger un répertoire de l'hôte partagé par des
-conteneurs qui tournent, sans les recréer.
+À vous : deux services doivent écrire dans un dossier commun, sans être recréés.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge donnees-permissions-uid-gid
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run donnees-permissions-uid-gid
-dsoxlab challenge donnees-permissions-uid-gid
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check donnees-permissions-uid-gid
 ```

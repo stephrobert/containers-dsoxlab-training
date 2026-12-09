@@ -1,200 +1,138 @@
-# Exporter une image sans le démon, et garder ce qui doit survivre
+# Exporter une image sans Docker
 
-La leçon copie une image vers une archive sans passer par le démon. Ce cours
-ajoute cinq gestes : lire un index sans rien télécharger, ouvrir une image
-posée dans un dossier, peser une copie de toutes les plateformes, ranger
-plusieurs images ensemble, et reconnaître une archive abîmée.
-
-Vous travaillez dans `~/essai-export`, sur l'image Alpine, avec le `skopeo` de
-Debian installé sur la machine. Le challenge porte sur une autre image et a son
-propre lanceur : n'y touchez pas pendant le cours.
+`skopeo` copie des images d'un endroit à un autre sans démon. Il sert à préparer une livraison pour un site sans réseau.
 
 Page associée : [Exporter une image sans démon avec Skopeo](https://www.stephane-robert.info/docs/conteneurs/images-conteneurs/exporter-sans-demon-avec-skopeo/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run images-exporter-sans-demon
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. `SOURCE` désigne
-l'image dans son registre. **Gardez le même terminal jusqu'au nettoyage** : les
-variables n'existent que dans lui.
+Le lab prépare ses fichiers dans `/opt/dsoxlab-images-exporter-sans-demon`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🔭 1. Regarder une image sans la télécharger
 
 ```bash
-mkdir -p ~/essai-export && cd ~/essai-export
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-SOURCE=docker://docker.io/library/alpine@${IMAGE#*@}
-skopeo --version
+mkdir essai-export
+cd essai-export
+```
+
+Tout se passe dans un dossier d'essai.
+
+```bash
+skopeo inspect --no-tags docker://docker.io/library/alpine@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
 ```
 
 ```text
-skopeo version 1.18.0
+    "Name": "docker.io/library/alpine",
+    "Digest": "sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a",
+    "Architecture": "amd64",
+    "Os": "linux",
+            "Digest": "sha256:7b229517ed222597277036d94892173207d01a731ab3a88eeb1de2e963a2c788",
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 25
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
+`docker://` désigne un registre. On lit les informations de l'image, rien n'est installé.
 
-## 🔭 Exercice 1 : lire un index sans rien télécharger
-
-Demandez le document brut, puis comptez ce qu'il annonce :
+## 📦 2. Faire une archive que Docker charge
 
 ```bash
-skopeo inspect --raw "$SOURCE" > index.json
-python3 -c "
-import json
-m = json.load(open('index.json'))['manifests']
-print(len(m), 'entrees')
-print(sorted({x['platform']['architecture'] for x in m}))"
-echo "sha256:$(sha256sum index.json | cut -d' ' -f1)" | grep -c "${IMAGE#*@}"
+skopeo copy -q docker://docker.io/library/alpine@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a docker-archive:livraison.tar:essai-livre:1
+ls -l livraison.tar
 ```
 
 ```text
-16 entrees
-['386', 'amd64', 'arm', 'arm64', 'ppc64le', 'riscv64', 's390x', 'unknown']
-1
+-rw-r--r-- 1 ansible ansible 8717312 Dec  9 04:28 livraison.tar
 ```
 
-Quelques kilo-octets suffisent pour connaître les plateformes. Les entrées
-`unknown` ne sont pas des images : ce sont les attestations de construction.
-L'empreinte du document est exactement le digest demandé, ce que vous pouvez
-vérifier vous-même.
+Le format s'écrit avant les `:`, puis le fichier, puis le **nom** que portera l'image. N'oubliez pas ce nom.
 
-## 📂 Exercice 2 : une image posée dans un dossier
-
-Copiez l'image dans un dossier, et comparez le nom de chaque fichier à son
-empreinte :
+## ▶️ 3. Vérifier à l'arrivée
 
 ```bash
-skopeo copy -q "$SOURCE" dir:ouvert
-ls ouvert | cut -c1-16
-for f in ouvert/*; do n=$(basename "$f"); [ "${#n}" = 64 ] && { [ "$(sha256sum "$f" | cut -c1-64)" = "$n" ] && echo conforme; }; done
+docker load -i livraison.tar
+docker run --rm --network none essai-livre:1 cat /etc/alpine-release
 ```
 
 ```text
-7b229517ed222597
-b92841763c5c2140
-manifest.json
-version
-conforme
-conforme
+Loaded image: essai-livre:1
+3.24.3
 ```
 
-Le transport `dir:` montre ce qu'une image contient vraiment : un manifeste,
-une configuration et des couches, chacune nommée par son empreinte. C'est ce
-qui permet de vérifier une image sans la lancer.
-
-## ⚖️ Exercice 3 : une copie de toutes les plateformes
-
-Copiez l'image pour cette machine, puis pour toutes :
+## 🗃️ 4. L'autre format : OCI
 
 ```bash
-skopeo copy -q "$SOURCE" oci:une
-skopeo copy -q --all "$SOURCE" oci:toutes
-du -sm une toutes
+skopeo copy -q docker://docker.io/library/alpine@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a oci-archive:livraison-oci.tar:essai-oci:1
+skopeo inspect oci-archive:livraison-oci.tar
 ```
 
 ```text
-4	une
-30	toutes
+    "Digest": "sha256:c26612752c78b18faacd63c7d50f4592c2e7b0f25e0e20e82bd74e465c57ab0d",
+    "Architecture": "amd64",
+    "Os": "linux",
+            "Digest": "sha256:7b229517ed222597277036d94892173207d01a731ab3a88eeb1de2e963a2c788",
 ```
 
-Sans option, `skopeo` choisit la plateforme de la machine. `--all` prend
-l'index entier, et son digest est conservé. Le poids suit : choisissez selon
-les machines de destination.
+`oci-archive` suit le format standard, lu par d'autres outils que Docker.
 
-## 🗄️ Exercice 4 : plusieurs images ensemble
-
-Rangez deux fois la même image sous deux noms dans un même dossier :
+## 🧱 5. Une archive Docker ne se réécrit pas
 
 ```bash
-skopeo copy -q "$SOURCE" oci:lot:matin
-skopeo copy -q "$SOURCE" oci:lot:soir
-du -sm lot
-skopeo inspect oci:lot 2>&1 | grep -o 'more than one image in oci'
-skopeo inspect oci:lot:soir --format '{{.Os}}'
+skopeo copy -q docker://docker.io/library/alpine@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a docker-archive:livraison.tar:essai-livre:2
 ```
 
 ```text
-4	lot
-more than one image in oci
-linux
+time="2026-12-09T04:28:21Z" level=fatal msg="initializing destination docker-archive:livraison.tar:docker.io/library/essai-livre:2: docker-archive doesn't support modifying existing images"
 ```
 
-Le dossier pèse une seule image : les couches communes n'y sont écrites qu'une
-fois. Quand il en contient plusieurs, il faut dire laquelle, sinon `skopeo`
-refuse de choisir.
+Pour recommencer, supprimez le fichier d'abord.
 
-## 🩹 Exercice 5 : une archive abîmée
-
-Changez un octet dans une couche, puis coupez une archive, et essayez de vous
-en servir :
+## 🩹 6. Repérer une archive abîmée
 
 ```bash
-skopeo copy -q "$SOURCE" oci-archive:saine.tar:essai-export:1
-mkdir a && tar xf saine.tar -C a
-printf x | dd of="$(find a/blobs -type f -size +1M)" bs=1 seek=100000 conv=notrunc 2> /dev/null
-tar cf abimee.tar -C a .
-head -c 2000000 saine.tar > coupee.tar
-skopeo copy -q oci-archive:abimee.tar dir:verif 2>&1 | grep -o 'Digest did not match'
-docker load -q -i abimee.tar
-docker rmi -f essai-export:1 > /dev/null
-docker load -q -i coupee.tar 2>&1 | grep -o 'unexpected EOF'
+head -c 2000000 livraison.tar > coupee.tar
+docker load -i coupee.tar
 ```
 
 ```text
-Digest did not match
-Loaded image: essai-export:1
-Error response from daemon: No such image: essai-export:1
-unexpected EOF
+failed to ingest "75c137aedfb2....tar": short read: expected 8709632 bytes but got 1999488: unexpected EOF
 ```
 
-`skopeo` relit chaque couche et refuse l'octet changé. `docker load` a accepté
-l'archive abîmée parce que la couche saine était déjà sur cette machine : il
-l'a reprise sans lire celle de l'archive. Mesuré sur une machine qui n'a pas la
-couche, il affiche `Loaded image`, puis `Error unpacking image`, et rend quand
-même le code 0. Vérifiez donc une archive reçue avec `skopeo copy ... dir:`, ou
-avec une empreinte transmise à part, avant de la charger.
+`head -c` garde le début du fichier, comme un transfert interrompu. Chargez toujours une livraison pour la vérifier.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-rm -rf ~/essai-export
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker rmi essai-livre:1
+cd
+rm -r essai-export
 ```
 
-```text
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset images-exporter-sans-demon
-dsoxlab check images-exporter-sans-demon
-```
-
-```text
-╭─ Résultat : images-exporter-sans-demon ─╮
-│  0 / 100 pts                            │
-│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests        │
-╰─────────────────────────────────────────╯
-```
-
-0 sur 5 : c'est le résultat attendu. Le challenge est prêt.
+L'image et le dossier d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : trois archives à produire, et un démon qui ne doit
-rien voir.
+À vous : préparer trois archives pour un site sans registre.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge images-exporter-sans-demon
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run images-exporter-sans-demon
-dsoxlab challenge images-exporter-sans-demon
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check images-exporter-sans-demon
 ```

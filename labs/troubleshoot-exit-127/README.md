@@ -1,199 +1,150 @@
-# Three failures, three exit codes to read
+# Read the exit code
 
-The lesson gives the grid of codes 125, 126 and 127, and says where to read the
-error. This course makes you meet five failures whose first diagnosis is
-misleading: a missing interpreter, a file written on Windows, quotes too many, a
-right that depends on the user, and a container that never started.
-
-You work in `~/essai-codes`, on `essai-*` containers. The challenge uses
-`panne-a`, `panne-b` and `panne-c`: do not touch them during the course.
+When a container does not start and its logs are empty, the exit code and the record say what to look for.
 
 Related page: [Read a Docker startup failure: exit codes and loops](https://www.stephane-robert.info/en/docs/docker/read-a-startup-failure/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run troubleshoot-exit-127
 ```
 
-You are connected to `docker.lab`, where the engine runs. The `lire` function
-shows the status, the code and the error of a container. **Keep the same
-terminal until the cleanup.**
+The lab prepares the stopped containers `panne-a`, `panne-b` and `panne-c`. They belong to the challenge: **do not touch them during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 🔤 1. A command that does not exist
 
 ```bash
-mkdir -p ~/essai-codes && cd ~/essai-codes
-IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-lire() { docker container inspect "$1" --format 'statut={{.State.Status}} code={{.State.ExitCode}} erreur={{.State.Error}}'; }
-docker version --format '{{.Server.Version}}'
+docker run --name essai-inconnue alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a slep 5
 ```
 
 ```text
-29.9.2
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "slep": executable file not found in $PATH
+
+Run 'docker run --help' for more information
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on
-24 November 2026.
-
-## 🐚 Exercise 1: the file exists, and Docker says otherwise
-
-This script exists and is executable. Its first line asks for `bash`, which the
-Alpine image does not hold:
+The name is misspelled.
 
 ```bash
-printf '#!/bin/bash\necho bonjour\n' > lancer.sh
-chmod 755 lancer.sh
-docker run --name essai-bash -v "$PWD:/outils:ro" "$IMAGE" /outils/lancer.sh > /dev/null 2>&1
-lire essai-bash
-docker logs essai-bash
-docker run --rm "$IMAGE" ls /bin/bash
+docker ps -a --filter name=essai-inconnue
+docker logs essai-inconnue
 ```
 
 ```text
-statut=exited code=255 erreur=
-exec /outils/lancer.sh: no such file or directory
-ls: /bin/bash: No such file or directory
+CONTAINER ID   IMAGE           COMMAND    CREATED                  STATUS    PORTS     NAMES
+2353b60c06d3   alpine:3.24.3   "slep 5"   Less than a second ago   Created             essai-inconnue
 ```
 
-The message names `lancer.sh`, which does exist. The missing file is its
-interpreter, `/bin/bash`. The code is 255, outside the grid, and `.State.Error`
-is empty: the message is in the logs. The last command confirms that `bash` is
-not in the image.
+The state is `Created`: the container never started, so it wrote nothing.
 
-## 🪟 Exercise 2: Windows line endings
-
-Same message, another cause: this script asks for `/bin/sh`, which does exist.
+## 🗂️ 2. The diagnosis is in the record
 
 ```bash
-printf '#!/bin/sh\r\necho bonjour\r\n' > windows.sh
-chmod 755 windows.sh
-docker run --name essai-windows -v "$PWD:/outils:ro" "$IMAGE" /outils/windows.sh > /dev/null 2>&1
-lire essai-windows
-docker logs essai-windows
-head -1 windows.sh | od -c
-sed -i 's/\r$//' windows.sh
-docker run --rm -v "$PWD:/outils:ro" "$IMAGE" /outils/windows.sh
+docker inspect essai-inconnue
 ```
 
 ```text
-statut=exited code=255 erreur=
-exec /outils/windows.sh: no such file or directory
-0000000   #   !   /   b   i   n   /   s   h  \r  \n
-0000013
-bonjour
+            "ExitCode": 127,
+            "Error": "failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: \"slep\": executable file not found in $PATH",
 ```
 
-`od -c` shows `\r` before `\n`: the file comes from a Windows editor. The
-kernel looked for a program named `/bin/sh` followed by this invisible character.
-The `sed` removes it and the script runs. Facing this message, check the
-interpreter, then the line endings.
+The `ExitCode` and `Error` lines give the answer. `127`: command not found.
 
-## ✂️ Exercise 3: quotes too many
+## 🔒 3. A file that cannot be executed
 
-Compare the same kind of command with and without quotes around the whole:
+Create this small script. The first line says which program must read it.
 
 ```bash
-docker run --name essai-guillemets "$IMAGE" "ls -l /etc/hostname" > /dev/null 2>&1
-lire essai-guillemets | cut -c1-60
-docker container inspect essai-guillemets --format '{{json .Config.Cmd}}'
-docker run --name essai-separes "$IMAGE" ls /etc/alpine-release
-docker container inspect essai-separes --format '{{json .Config.Cmd}}'
+nano essai-script.sh
+```
+
+```sh
+#!/bin/sh
+echo salut
+```
+
+```bash
+docker run --name essai-droits -v "$PWD/essai-script.sh:/script.sh" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a /script.sh
 ```
 
 ```text
-statut=created code=127 erreur=failed to create task for con
-["ls -l /etc/hostname"]
-/etc/alpine-release
-["ls","/etc/alpine-release"]
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "/script.sh": permission denied
+
+Run 'docker run --help' for more information
 ```
 
-With the quotes, `.Config.Cmd` holds a single element: Docker looks for a program
-whose name contains spaces, hence code 127. Without them, there are two elements,
-the program and its argument. Read `.Config.Cmd` before suspecting the image.
-
-## 🔑 Exercise 4: a right that depends on the user
-
-This script can only be read by its owner. Run it as uid 4242, then as root:
+The file exists but has no execute permission. The code is then `126`.
 
 ```bash
-printf '#!/bin/sh\necho bonjour\n' > prive.sh
-chmod 700 prive.sh
-docker run --name essai-prive --user 4242 -v "$PWD:/outils:ro" "$IMAGE" /outils/prive.sh > /dev/null 2>&1
-lire essai-prive
-docker logs essai-prive
-docker run --rm -v "$PWD:/outils:ro" "$IMAGE" /outils/prive.sh
+docker inspect essai-droits
 ```
 
 ```text
-statut=exited code=2 erreur=
-/bin/sh: can't open '/outils/prive.sh': Permission denied
-bonjour
+            "ExitCode": 126,
 ```
 
-The code is not 126 but 2, and the container did start: the shell returned this
-code, as it could not read the script. As root, it runs. The same file can
-therefore succeed or fail depending on `--user`.
-
-## 📦 Exercise 5: search a container that never started
-
-`docker exec` is useless on a container that did not start. Its files can still
-be read:
+## 🔧 4. Fix it
 
 ```bash
-docker create --name essai-jamais "$IMAGE" outil-absent > /dev/null
-lire essai-jamais
-docker export essai-jamais | tar -t | grep -E '^bin/(sh|bash)$|outil-absent'
-docker cp essai-jamais:/etc/alpine-release - | tar -xO
+chmod +x essai-script.sh
+docker run --rm -v "$PWD/essai-script.sh:/script.sh" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a /script.sh
 ```
 
 ```text
-statut=created code=0 erreur=
-bin/sh
-3.24.3
+salut
 ```
 
-`docker export` returns the whole file system as an archive, which `tar -t`
-lists: `sh` is there, `bash` and `outil-absent` are not. You answer the question
-"is this program in the image?" without running anything.
+`chmod +x` grants the execute permission.
 
-## 🧹 Cleanup
+## 📣 5. A command that runs and fails
 
 ```bash
-cd ~
-docker rm -f essai-bash essai-windows essai-guillemets essai-separes essai-prive essai-jamais > /dev/null
-rm -r ~/essai-codes
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker run --name essai-echec alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a ls /absent
+docker ps -a --filter name=essai-echec
+docker logs essai-echec
 ```
 
 ```text
-0
+ls: /absent: No such file or directory
+CONTAINER ID   IMAGE           COMMAND        CREATED                  STATUS                              PORTS     NAMES
+6e9791a65efa   alpine:3.24.3   "ls /absent"   Less than a second ago   Exited (1) Less than a second ago             essai-echec
+ls: /absent: No such file or directory
 ```
 
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
+Here the program started: the state is `Exited` and the logs explain. The code comes from the program itself.
+
+## 🧹 Clean up
 
 ```bash
-exit
-dsoxlab reset troubleshoot-exit-127
-dsoxlab check troubleshoot-exit-127
+docker rm essai-inconnue essai-droits essai-echec
+rm essai-script.sh
 ```
 
-```text
-╭── Result: troubleshoot-exit-127 ──╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
-╰───────────────────────────────────╯
-```
-
-0 out of 4: that is the expected result. The challenge is ready.
+The practice containers and script are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: read three failures, note their codes and the
-status of one of them, then start a container that runs on the same image.
+Your turn: three containers failed for three reasons.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge troubleshoot-exit-127
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run troubleshoot-exit-127
-dsoxlab challenge troubleshoot-exit-127
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check troubleshoot-exit-127
 ```
