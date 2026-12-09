@@ -1,198 +1,176 @@
-# Deux isolations qui ne se ressemblent pas
+# Couper le réseau d'un conteneur
 
-La leçon compare un conteneur sans réseau et un réseau interne, et montre la
-route absente. Ce cours mesure cinq limites : un port publié qui ne s'ouvre
-pas, l'hôte qui entre quand même, la passerelle qui répond, les noms
-extérieurs, et deux conteneurs qui partagent un même réseau.
-
-Vous travaillez sur le réseau `essai-clos` et des conteneurs `essai-*`. Le
-challenge porte sur `dehors`, `trieur`, `stock`, `calcul` et `guichet` : n'y
-touchez pas pendant le cours.
+Un conteneur sort par défaut vers l'extérieur. Vous allez le lui retirer, sans l'arrêter ni le recréer, sur des conteneurs d'essai.
 
 Page associée : [Isoler un conteneur du réseau : none ou réseau interne](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/reseau-interne/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run reseau-interne
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. La fonction `repondeur`
-lance un conteneur qui répond une ligne sur son port 80. **Gardez le même
-terminal jusqu'au nettoyage** : les variables n'existent que dans lui.
+Le lab prépare cinq conteneurs : `dehors`, `trieur`, `stock`, `calcul` et `guichet`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🌍 1. Un conteneur sort par défaut
 
 ```bash
-IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-HOTE=$(ip -o -4 route get 1.1.1.1 | awk '{for (i = 1; i <= NF; i++) if ($i == "src") print $(i + 1)}')
-repondeur() { docker run -d "$@" "$IMAGE" sh -c 'exec nc -ll -p 80 -e echo "ici $(hostname)"'; }
-docker version --format '{{.Server.Version}}'
+docker run -d --name essai-un alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 3600
+docker exec essai-un ip route
 ```
 
 ```text
-29.9.2
+242d99fa3091...
+default via 172.17.0.1 dev eth0
+172.17.0.0/16 dev eth0 scope link  src 172.17.0.2
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## 🚪 Exercice 1 : un port publié qui ne s'ouvre pas
-
-Publiez un port sur un conteneur d'un réseau interne :
+La ligne `default via` est la **route par défaut** : le chemin vers tout ce qui n'est pas sur le réseau du conteneur.
 
 ```bash
-docker network create --internal --subnet 10.89.1.0/24 essai-clos > /dev/null
-repondeur --name essai-dedans --network essai-clos -p 127.0.0.1:18500:80 > /dev/null; echo "code: $?"
-docker container inspect essai-dedans --format '{{json .HostConfig.PortBindings}}'
-docker port essai-dedans | wc -l
-nc -w 3 127.0.0.1 18500; echo "code: $?"
+docker exec essai-un ping -c 1 1.1.1.1
 ```
 
 ```text
-code: 0
-{"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"18500"}]}
-0
-code: 1
+PING 1.1.1.1 (1.1.1.1): 56 data bytes
+64 bytes from 1.1.1.1: seq=0 ttl=54 time=11.517 ms
+
+--- 1.1.1.1 ping statistics ---
+1 packets transmitted, 1 packets received, 0% packet loss
+round-trip min/avg/max = 11.517/11.517/11.517 ms
 ```
 
-Docker accepte la commande sans un mot, garde la demande dans `PortBindings`,
-et n'ouvre rien. `docker port` est vide et la connexion échoue. Un service «
-publié » qui ne répond pas peut donc venir d'un réseau interne.
+`1.1.1.1` est une adresse publique : le conteneur sort.
 
-## 🏠 Exercice 2 : l'hôte entre quand même
-
-Joignez le conteneur depuis l'hôte, par son adresse :
+## ✂️ 2. Débrancher un conteneur qui tourne
 
 ```bash
-IP=$(docker container inspect essai-dedans --format '{{(index .NetworkSettings.Networks "essai-clos").IPAddress}}')
-echo "$IP"
-nc -w 3 "$IP" 80; echo "code: $?"
+docker network disconnect bridge essai-un
+docker exec essai-un ls /sys/class/net
 ```
 
 ```text
-10.89.1.2
-ici 56d6ab346125
-code: 0
-```
-
-L'hôte porte la passerelle de ce réseau, il en fait donc partie. Un réseau
-interne empêche les membres de sortir. Il ne les cache pas à la machine qui les
-héberge.
-
-## 🌉 Exercice 3 : la passerelle répond, pas l'adresse routable
-
-Lancez un serveur web sur l'hôte et appelez-le depuis le conteneur, par les
-deux adresses de l'hôte :
-
-```bash
-mkdir -p ~/essai-web && echo "page de l'hôte" > ~/essai-web/index.html
-python3 -m http.server 18510 --bind 0.0.0.0 --directory ~/essai-web > /dev/null 2>&1 &
-sleep 1
-docker exec essai-dedans wget -q -T 3 -O - http://10.89.1.1:18510/
-docker exec essai-dedans wget -q -T 3 -O - "http://$HOTE:18510/"; echo "code: $?"
-```
-
-```text
-page de l'hôte
-wget: can't connect to remote host (10.10.120.11): Network unreachable
-code: 1
-```
-
-Par la passerelle, le conteneur joint le service de l'hôte. Par l'adresse
-routable, aucune route : `Network unreachable`. Un service de l'hôte qui écoute
-sur toutes les interfaces reste donc joignable depuis un réseau interne. C'est
-la faille à connaître.
-
-## 🔤 Exercice 4 : les noms extérieurs, et le refus de none
-
-Demandez un nom public, puis essayez de brancher un conteneur `none` sur ce
-réseau, d'abord directement, puis après l'avoir retiré de `none` :
-
-```bash
-docker exec essai-dedans nslookup example.org 2>&1 | grep -o 'SERVFAIL'
-docker run -d --name essai-nu --network none "$IMAGE" sleep 600 > /dev/null
-docker network connect essai-clos essai-nu; echo "code: $?"
-docker network disconnect none essai-nu
-docker network connect essai-clos essai-nu; echo "code: $?"
-docker exec essai-nu ip -o link | awk -F': ' '{print $2}' | cut -d@ -f1
-```
-
-```text
-SERVFAIL
-SERVFAIL
-Error response from daemon: container cannot be connected to multiple networks with one of the networks in private (none) mode
-code: 1
-code: 0
 lo
-eth0
 ```
 
-Les noms extérieurs ne se résolvent pas non plus. Le premier `connect` est
-refusé : `none` ne se combine avec aucun autre réseau. Une fois le conteneur
-retiré de `none`, le même `connect` passe, et `eth0` apparaît à côté de `lo`.
-Le conteneur n'a pas été recréé : son réseau a changé pendant qu'il tournait.
-
-## 👥 Exercice 5 : deux conteneurs, un seul réseau
-
-`--network container:<nom>` place un second conteneur dans le réseau du premier
-:
+`bridge` est le réseau par défaut. Le dossier `/sys/class/net` liste les cartes réseau : il ne reste que `lo`, la boucle interne du conteneur.
 
 ```bash
-docker run -d --name essai-voisin --network container:essai-dedans "$IMAGE" sleep 600 > /dev/null
-docker exec essai-voisin nc -w 3 127.0.0.1 80
-docker run --rm --network container:essai-dedans -p 18501:80 "$IMAGE" true 2>&1 | grep -o 'conflicting options.*'
+docker exec essai-un ping -c 1 1.1.1.1
 ```
 
 ```text
-ici 56d6ab346125
-conflicting options: port publishing and the container type network mode
+PING 1.1.1.1 (1.1.1.1): 56 data bytes
+ping: sendto: Network unreachable
 ```
 
-Les deux partagent la même adresse et le même `127.0.0.1`. Le second ne peut
-pas publier de port : le réseau appartient au premier. Ce partage de réseau
-donne un outil de diagnostic à un conteneur confiné sans toucher à son réseau.
+Plus aucun chemin vers l'extérieur. Le conteneur, lui, tourne toujours.
+
+## 🏝️ 3. Créer un réseau interne
+
+```bash
+docker network create --internal essai-clos
+docker network connect essai-clos essai-un
+docker exec essai-un ip route
+```
+
+```text
+387a34bf6d87...
+172.19.0.0/16 dev eth0 scope link  src 172.19.0.2
+```
+
+`--internal` crée un réseau **sans route par défaut**. Ses membres se parlent entre eux et ne sortent pas.
+
+## 🗣️ 4. S'appeler par son nom
+
+```bash
+docker run -d --name essai-deux --network essai-clos nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+docker exec essai-un wget -q -S -O /dev/null http://essai-deux
+```
+
+```text
+  HTTP/1.1 200 OK
+  Server: nginx/1.30.5
+```
+
+Sur un réseau que vous créez, un conteneur retrouve les autres par leur nom. Le réseau par défaut ne le fait pas.
+
+## 🔀 5. Un conteneur sur deux réseaux
+
+```bash
+docker network connect bridge essai-un
+docker exec essai-un ip route
+```
+
+```text
+default via 172.17.0.1 dev eth1
+172.17.0.0/16 dev eth1 scope link  src 172.17.0.2
+172.19.0.0/16 dev eth0 scope link  src 172.19.0.2
+```
+
+`essai-un` a maintenant un pied sur chaque réseau : la route par défaut est revenue, par `bridge`.
+
+```bash
+docker exec essai-un ping -c 1 1.1.1.1
+docker exec essai-deux ls /sys/class/net
+```
+
+```text
+PING 1.1.1.1 (1.1.1.1): 56 data bytes
+64 bytes from 1.1.1.1: seq=0 ttl=54 time=11.294 ms
+
+--- 1.1.1.1 ping statistics ---
+1 packets transmitted, 1 packets received, 0% packet loss
+round-trip min/avg/max = 11.294/11.294/11.294 ms
+eth0
+lo
+```
+
+`essai-un` sort de nouveau. `essai-deux`, resté sur le seul réseau interne, n'a qu'une carte en plus de `lo`, et aucune sortie.
+
+## 🚫 6. Aucun réseau dès le départ
+
+```bash
+docker run --rm --network none alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a ls /sys/class/net
+```
+
+```text
+lo
+```
+
+`none` donne un conteneur qui n'a que `lo`. Pour un conteneur déjà lancé, c'est `docker network disconnect` qui produit le même effet.
 
 ## 🧹 Nettoyage
 
 ```bash
-docker rm -f essai-voisin essai-nu essai-dedans > /dev/null
+docker rm -f essai-un essai-deux
 docker network rm essai-clos
-pkill -f 'http.server 18510'
-rm -r ~/essai-web
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
 ```
 
-```text
-essai-clos
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset reseau-interne
-dsoxlab check reseau-interne
-```
-
-```text
-╭──── Résultat : reseau-interne ────╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests  │
-╰───────────────────────────────────╯
-```
-
-0 sur 5 : c'est le résultat attendu. Le challenge est prêt.
+Les conteneurs et le réseau d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : isoler quatre conteneurs qui tournent, sans en recréer
-aucun.
+À vous : isoler des conteneurs qui tournent, sans en recréer aucun.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge reseau-interne
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run reseau-interne
-dsoxlab challenge reseau-interne
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check reseau-interne
 ```

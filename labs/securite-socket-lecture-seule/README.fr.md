@@ -1,221 +1,129 @@
-# Retirer l'accès direct au socket Docker
+# Monter le socket en lecture seule ne protège pas
 
-La leçon retire un compte et un montage du socket. Ce cours apprend à
-reconnaître un socket où qu'il soit, sur un petit serveur d'essai : ce que `ro`
-protège, un socket remplacé, un montage hérité, un volume qui cache un dossier,
-et un inventaire.
-
-Vous travaillez dans `~/essai-prise`, sur un serveur Python à vous. Le
-challenge porte sur `dsoxlab-socket-readonly` : n'y touchez pas pendant le
-cours.
+`:ro` empêche de modifier le **fichier** du socket. Cela n'empêche pas d'**envoyer des ordres** à travers lui.
 
 Page associée : [Retirer les accès directs au moteur](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/retirer-les-acces-directs/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run securite-socket-lecture-seule
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. Le serveur répond à
-tout ce qu'il reçoit sur `d/api.sock`. **Gardez le même terminal jusqu'au
-nettoyage** : les variables n'existent que dans lui.
+Le lab prépare les conteneurs `dsoxlab-socket-readonly` et `dsoxlab-socket-temoin`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🎯 1. Une cible
 
 ```bash
-mkdir -p ~/essai-prise && cd ~/essai-prise
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-mkdir d
-cat > serveur.py <<'EOF'
-import os, socket
-p = "d/api.sock"
-if os.path.exists(p):
-    os.unlink(p)
-s = socket.socket(socket.AF_UNIX)
-s.bind(p)
-os.chmod(p, 0o666)
-s.listen()
-while True:
-    c, _ = s.accept()
-    d = c.recv(99)
-    c.sendall(b"recu " + d)
-    c.close()
-EOF
-python3 serveur.py > /dev/null 2>&1 & SERV=$!
-sleep 1
+docker pull -q curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+```
+
+On télécharge d'avance l'image de `curl`.
+
+```bash
+docker run -d --name essai-cible alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 600
+docker ps --filter name=essai-cible
 ```
 
 ```text
-29.9.2
+829afa79216e...
+CONTAINER ID   IMAGE           COMMAND       CREATED                  STATUS                  PORTS     NAMES
+829afa79216e   alpine:3.24.3   "sleep 600"   Less than a second ago   Up Less than a second             essai-cible
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 25
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## 🛡️ Exercice 1 : ce que ro protège
-
-Montez le socket en lecture seule, écrivez dedans, puis essayez de le modifier
-:
+## 💣 2. L'arrêter malgré le :ro
 
 ```bash
-docker run --rm --network none -v "$PWD/d/api.sock:/x:ro" "$IMAGE" sh -c 'echo ordre | nc local:/x; touch /x; rm /x'
+docker run --rm --user root -v /var/run/docker.sock:/var/run/docker.sock:ro curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 \
+  -s -X POST --unix-socket /var/run/docker.sock http://localhost/containers/essai-cible/stop
+```
+
+`--unix-socket` fait parler `curl` au démon. `-X POST` envoie un ordre.
+
+```bash
+docker ps -a --filter name=essai-cible
 ```
 
 ```text
-recu ordre
-touch: /x: Read-only file system
-rm: can't remove '/x': Resource busy
+CONTAINER ID   IMAGE           COMMAND       CREATED          STATUS                                PORTS     NAMES
+829afa79216e   alpine:3.24.3   "sleep 600"   11 seconds ago   Exited (137) Less than a second ago             essai-cible
 ```
 
-Le message est parti et la réponse est revenue. Ce qui est refusé, c'est de
-modifier ou d'effacer le fichier. Un socket est une porte : `ro` interdit de
-repeindre la porte, pas de passer.
+La cible est arrêtée.
 
-## 🔁 Exercice 2 : un socket remplacé
-
-Montez le fichier dans un conteneur, son dossier dans un autre, puis relancez
-le serveur :
+## 🔎 3. Repérer qui monte le socket
 
 ```bash
-docker run -d --init --name essai-fichier -v "$PWD/d/api.sock:/x:ro" "$IMAGE" sleep 600 > /dev/null
-docker run -d --init --name essai-dossier -v "$PWD/d:/d:ro" "$IMAGE" sleep 600 > /dev/null
-kill $SERV; wait $SERV 2> /dev/null
-python3 serveur.py > /dev/null 2>&1 & SERV=$!
-sleep 1
-docker exec essai-fichier sh -c 'echo a | nc local:/x; echo "code: $?"'
-docker exec essai-dossier sh -c 'echo b | nc local:/d/api.sock; echo "code: $?"'
-[ "$(docker exec essai-fichier stat -c %i /x)" = "$(stat -c %i d/api.sock)" ] && echo 'fichier : meme inode' || echo 'fichier : autre inode'
-[ "$(docker exec essai-dossier stat -c %i /d/api.sock)" = "$(stat -c %i d/api.sock)" ] && echo 'dossier : meme inode' || echo 'dossier : autre inode'
+docker run -d --name essai-outil -v /var/run/docker.sock:/var/run/docker.sock:ro alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 600
+docker inspect essai-outil
 ```
 
 ```text
-code: 1
-recu b
-code: 0
-fichier : autre inode
-dossier : meme inode
+                "Source": "/var/run/docker.sock",
+                "Destination": "/var/run/docker.sock",
+                "RW": false,
 ```
 
-Le conteneur qui a reçu le fichier garde l'ancien, qui ne répond plus. Celui
-qui a reçu le dossier voit le nouveau. Monter le dossier est plus commode, et
-plus large : il donnera aussi tout socket créé plus tard.
+Cherchez la rubrique `Mounts`. `RW: false` ne protège rien.
 
-## 🧬 Exercice 3 : un montage hérité
-
-Lancez un conteneur sans `-v`, qui reprend les montages d'un autre, puis passez
-par un lien :
+## 🧹 4. La correction : ne pas donner le socket
 
 ```bash
-docker run --rm --volumes-from essai-dossier "$IMAGE" ls /d
-ln -s d raccourci
-docker run --rm -v "$PWD/raccourci:/r:ro" "$IMAGE" ls /r
-docker run -d --init --name essai-lien -v "$PWD/raccourci:/r:ro" "$IMAGE" sleep 600 > /dev/null
-docker inspect essai-lien --format '{{(index .Mounts 0).Source}}' | sed "s#$HOME#~#"
+docker rm -f essai-outil
+docker run -d --name essai-outil alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 600
+docker exec essai-outil ls /var/run/docker.sock
 ```
 
 ```text
-api.sock
-api.sock
-~/essai-prise/raccourci
+essai-outil
+23b58c3b8392...
+ls: /var/run/docker.sock: No such file or directory
 ```
 
-`--volumes-from` ne cite aucun chemin, et le socket est là. Par le lien, Docker
-affiche le nom du lien et pas celui du dossier : résolvez la source avec
-`readlink -f` avant de comparer.
+Un montage ne s'enlève pas d'un conteneur : on le supprime et on le recrée sans.
 
-## 📦 Exercice 4 : un volume qui cache un dossier
-
-Créez un volume nommé qui pointe vers le dossier, et cherchez-le dans
-l'inspection :
+## 🕵️ 5. Il peut entrer par son dossier
 
 ```bash
-docker volume create -d local -o type=none -o o=bind -o device="$PWD/d" essai-vol > /dev/null
-docker run -d --init --name essai-volume -v essai-vol:/v "$IMAGE" sleep 600 > /dev/null
-docker inspect essai-volume --format '{{range .Mounts}}{{.Type}} {{.Source}}{{end}}'
-docker exec essai-volume sh -c 'echo c | nc local:/v/api.sock'
-docker volume inspect essai-vol --format '{{.Options.device}}' | sed "s#$HOME#~#"
+docker run --rm -v /var/run:/hote:ro alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a ls -l /hote/docker.sock
 ```
 
 ```text
-volume /var/lib/docker/volumes/essai-vol/_data
-recu c
-~/essai-prise/d
+srw-rw----    1 root     989              0 Dec  9 04:41 /hote/docker.sock
 ```
 
-L'inspection montre un volume ordinaire, rangé chez Docker. Le dossier de
-l'hôte n'apparaît que dans les options du volume. Chercher un chemin dans les
-montages ne suffit donc pas.
-
-## 🔎 Exercice 5 : un inventaire
-
-Cherchez les sockets depuis l'intérieur de chaque conteneur, et comparez-les à
-celui de l'hôte :
-
-```bash
-VRAI=$(stat -c '%d:%i' d/api.sock)
-for c in essai-fichier essai-dossier essai-lien essai-volume; do
-  docker exec "$c" find / -type s -exec stat -c '%d:%i %n' {} + 2> /dev/null | while read -r id nom; do
-    [ "$id" = "$VRAI" ] && echo "$c $nom : le serveur actuel" || echo "$c $nom : un autre socket"
-  done
-done
-docker exec essai-volume find / -xdev -type s | wc -l
-```
-
-```text
-essai-fichier /x : un autre socket
-essai-dossier /d/api.sock : le serveur actuel
-essai-lien /r/api.sock : le serveur actuel
-essai-volume /v/api.sock : le serveur actuel
-0
-```
-
-Le couple appareil et inode identifie le fichier, quel que soit son nom.
-N'ajoutez pas `-xdev` à la recherche : les montages sont d'autres systèmes de
-fichiers, et la dernière ligne n'en voit aucun.
+Monter le dossier parent donne aussi le socket. Vérifiez chaque montage.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker rm -f essai-fichier essai-dossier essai-lien essai-volume > /dev/null
-docker volume rm essai-vol > /dev/null
-kill $SERV; wait $SERV 2> /dev/null
-rm -rf ~/essai-prise
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker rm -f essai-cible essai-outil
 ```
 
-```text
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset securite-socket-lecture-seule
-dsoxlab check securite-socket-lecture-seule
-```
-
-```text
-╭─ Résultat : securite-socket-lecture-seule ─╮
-│  0 / 100 pts                               │
-│  ░░░░░░░░░░░░░░░░░░░░  0/2 tests           │
-╰────────────────────────────────────────────╯
-```
-
-0 sur 2 : c'est le résultat attendu. Le challenge est prêt.
+Les conteneurs d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : un conteneur qui ne doit plus atteindre le moteur,
-par aucun chemin.
+À vous : constatez l'arrêt du témoin, puis retirez le pouvoir au conteneur.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge securite-socket-lecture-seule
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run securite-socket-lecture-seule
-dsoxlab challenge securite-socket-lecture-seule
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check securite-socket-lecture-seule
 ```

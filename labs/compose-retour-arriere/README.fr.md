@@ -1,233 +1,186 @@
-# Revenir en arrière, et refuser le retour qui perdrait les données
+# Revenir à la version précédente, quand c'est possible
 
-La leçon met à jour par digest et montre qu'une migration ne se défait pas. Ce
-cours s'intéresse à ce qui empêche un retour pourtant prévu : une étiquette qui
-a bougé, une image devenue introuvable, une image absente de la machine, une
-configuration restée en avant, et un code de refus perdu.
-
-Vous travaillez dans `~/essai-retour`, sur un projet `essai-retour` et des
-images `essai-appli`. Le challenge porte sur le projet `dsoxlab-retour` : n'y
-touchez pas pendant le cours.
+Remettre l'ancienne image est facile. Mais si la nouvelle a **changé la forme des données**, l'ancienne ne sait plus les lire.
 
 Page associée : [Mettre à jour, et revenir en arrière sans perdre les données](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/mettre-a-jour-et-revenir-en-arriere/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run compose-retour-arriere
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
-barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
-La fonction `fabrique` construit une version sous une étiquette, `version` lit
-celle qui tourne. **Gardez le même terminal jusqu'au nettoyage** : les
-variables n'existent que dans lui.
+Le lab prépare ses images et le dossier `/opt/lab-retour`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 📝 1. La version 1 et ses données
 
 ```bash
-mkdir -p ~/essai-retour && cd ~/essai-retour
-export COMPOSE_PROGRESS=quiet
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker compose version --short
-fabrique() { printf 'FROM %s\nRUN echo %s > /version\nCMD ["sleep","600"]\n' "$IMAGE" "$1" > Dockerfile; docker build -q -t "essai-appli:$2" .; }
-version() { docker compose exec appli cat /version; }
-cat > compose.yaml <<'EOF'
+mkdir essai-retour
+cd essai-retour
+```
+
+Tout se passe dans un dossier d'essai.
+
+`RELEASE` simule le numéro de version. Dans la réalité, c'est la ligne `image` qui change, avec son digest.
+
+```bash
+nano compose.yaml
+```
+
+```yaml
 services:
-  appli:
-    image: ${APPLI:-essai-appli:stable}
-    init: true
-    pull_policy: ${POLITIQUE:-missing}
+  app:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    command: sleep 600
     environment:
-      MODE: ${MODE:-prudent}
-EOF
-ID1=$(fabrique 1 stable)
+      RELEASE: "1"
+    volumes:
+      - etat:/data
+volumes:
+  etat:
+```
+
+```bash
 docker compose up -d
-version
+docker compose exec app sh -c 'echo format-1 > /data/format.txt; echo premiere-note > /data/notes.txt'
 ```
 
-```text
-5.6.1
-1
-```
+## ⬆️ 2. Mettre à jour
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## 🏷️ Exercice 1 : une étiquette qui a bougé
-
-Construisez la version 2 sous la même étiquette, redémarrez, puis réappliquez :
+Version 2, compatible : elle ne change pas le format.
 
 ```bash
-fabrique 2 stable > /dev/null
-docker compose restart appli
-version
+nano compose.yaml
+```
+
+```yaml
+services:
+  app:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    command: sleep 600
+    environment:
+      RELEASE: "2"
+    volumes:
+      - etat:/data
+volumes:
+  etat:
+```
+
+```bash
 docker compose up -d
-version
-docker inspect essai-retour-appli-1 --format '{{.Config.Image}}'
+docker compose exec app sh -c 'echo note-de-la-v2 >> /data/notes.txt'
+docker compose exec app cat /data/format.txt /data/notes.txt
 ```
 
 ```text
-1
-2
-essai-appli:stable
+ Container essai-retour-app-1 Recreate
+ Container essai-retour-app-1 Recreated
+format-1
+premiere-note
+note-de-la-v2
 ```
 
-`restart` garde l'image d'origine, `up -d` prend celle que l'étiquette désigne
-maintenant. Le fichier n'a pas changé d'un caractère, et l'inspection affiche
-le même nom : rien n'y dit que la version a changé.
+Les notes sont conservées.
 
-## 🕳️ Exercice 2 : une image devenue introuvable
+## ⬇️ 3. Revenir
 
-Essayez de revenir à la version 1 par l'identifiant noté au départ :
+On remet l'ancienne valeur dans le fichier.
 
 ```bash
-docker image inspect "$ID1" > /dev/null 2>&1; echo "code: $?"
-APPLI="essai-appli@$ID1" docker compose up -d 2>&1 | grep -o 'pull access denied for essai-appli'
-version
+nano compose.yaml
 ```
 
-```text
-code: 1
-pull access denied for essai-appli
-2
+```yaml
+services:
+  app:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    command: sleep 600
+    environment:
+      RELEASE: "1"
+    volumes:
+      - etat:/data
+volumes:
+  etat:
 ```
-
-L'étiquette déplacée, plus rien ne retient la version 1. Avec le magasin
-d'images containerd, celui d'un Docker 29 neuf, elle ne reste même pas en
-image orpheline : `docker image ls --filter dangling=true` ne la montre pas, et
-`docker image inspect` ne la trouve plus dès que l'étiquette a bougé, même si
-un conteneur tourne encore dessus. Compose la cherche alors dans un registry, où elle n'a jamais été
-publiée. Le service, lui, continue sur la version 2 : l'échec n'a rien cassé,
-mais il n'y a pas de retour.
-
-## 📌 Exercice 3 : une étiquette par version
-
-Construisez deux versions sous deux étiquettes, puis faites l'aller et le
-retour :
 
 ```bash
-fabrique 3 3.0 > /dev/null
-fabrique 4 4.0 > /dev/null
-APPLI=essai-appli:4.0 docker compose up -d; version
-APPLI=essai-appli:3.0 docker compose up -d; version
-docker compose config --images
-APPLI=essai-appli:3.0 docker compose config --images
+docker compose up -d
+docker compose exec app cat /data/format.txt /data/notes.txt
 ```
 
 ```text
-4
-3
-essai-appli:stable
-essai-appli:3.0
+ Container essai-retour-app-1 Recreate
+ Container essai-retour-app-1 Recreated
+format-1
+premiere-note
+note-de-la-v2
 ```
 
-Chaque version a son nom, et le retour marche. Mais une étiquette se réécrit,
-comme `stable` à l'exercice 1 : seul le digest garantit l'image. `config
---images` montre ce que Compose déploierait. Sans la variable, c'est encore
-`stable` : écrivez la version dans un fichier, sinon le prochain `up -d`
-l'oubliera.
+Retour réussi, sans rien perdre : le volume n'a pas bougé et le format est le même.
 
-## 📦 Exercice 4 : une image absente de la machine
-
-Mettez la version 3 de côté dans un fichier, supprimez-la, puis revenez-y :
+## 💾 4. Sauvegarder avant une migration
 
 ```bash
-docker save essai-appli:3.0 -o appli-3.tar
-APPLI=essai-appli:4.0 docker compose up -d
-docker rmi essai-appli:3.0 > /dev/null
-APPLI=essai-appli:3.0 POLITIQUE=never docker compose up -d
-version
-docker load -q -i appli-3.tar
-APPLI=essai-appli:3.0 POLITIQUE=never docker compose up -d
-version
+docker compose cp app:/data ./sauvegarde
+ls sauvegarde
 ```
 
 ```text
-Error response from daemon: No such image: essai-appli:3.0
-4
-Loaded image: essai-appli:3.0
-3
+ essai-retour-app-1 Copying essai-retour-app-1:/data to ./sauvegarde
+ essai-retour-app-1 Copied essai-retour-app-1:/data to ./sauvegarde
+format.txt
+notes.txt
 ```
 
-`pull_policy: never` refuse tout de suite, sans interroger un registry. Le
-retour redevient possible quand l'image est rechargée. Avant une mise à jour,
-vérifiez que l'ancienne image est sur la machine ou dans un registry joignable.
+`cp` copie les données hors du conteneur. C'est la seule porte de sortie après une migration.
 
-## 🧾 Exercice 5 : une configuration et un code de sortie
-
-Revenez à l'ancienne image sans revenir à l'ancien réglage, puis lisez le code
-d'un programme qui refuse :
+## 🧨 5. Une migration
 
 ```bash
-MODE=rapide APPLI=essai-appli:4.0 docker compose up -d
-export MODE=rapide
-APPLI=essai-appli:3.0 docker compose up -d
-docker compose exec appli printenv MODE
-unset MODE
-docker run --rm essai-appli:3.0 sh -c 'echo refus >&2; exit 9' 2>&1 | cat; echo "tube: $?"
-docker run --rm essai-appli:3.0 sh -c 'exit 9'; echo "direct: $?"
-docker run --name essai-garde essai-appli:3.0 sh -c 'exit 9'
-docker inspect essai-garde --format '{{.State.ExitCode}}'
+docker compose exec app sh -c 'echo format-2 > /data/format.txt'
+docker compose exec app cat /data/format.txt /data/notes.txt
 ```
 
 ```text
-rapide
-refus
-tube: 0
-direct: 9
-9
+format-2
+premiere-note
+note-de-la-v2
 ```
 
-L'image est revenue, `MODE` est resté sur la nouvelle valeur : un retour
-concerne l'image et sa configuration. Pour le code, le tube rend 0, celui de
-`cat`. Lancé seul, `docker run` rend le code du programme, et l'inspection d'un
-conteneur gardé le conserve.
+Le format est passé à 2. Remettre la version 1 démarrerait le conteneur, mais elle ne saurait plus lire ses données. Lisez toujours la réponse de l'application, pas seulement l'état `Up`.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker compose -f ~/essai-retour/compose.yaml down
-docker rm essai-garde > /dev/null
-docker images --format '{{.Repository}}:{{.Tag}}' | grep '^essai-appli' | xargs docker rmi > /dev/null
-rm -r ~/essai-retour
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker network ls --format '{{.Name}}' | grep -c '^essai-'
-docker volume ls --format '{{.Name}}' | grep -c '^essai-'
+docker compose down -v
+cd
+rm -r essai-retour
 ```
 
-```text
-0
-0
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset compose-retour-arriere
-dsoxlab check compose-retour-arriere
-```
-
-```text
-╭─ Résultat : compose-retour-arriere ─╮
-│  0 / 100 pts                        │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests    │
-╰─────────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
+La stack, le volume et le dossier d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : trois versions, des données à garder, et un retour
-qui ne sera plus possible.
+À vous : dire à partir de quel moment le retour n'est plus possible.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge compose-retour-arriere
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run compose-retour-arriere
-dsoxlab challenge compose-retour-arriere
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check compose-retour-arriere
 ```

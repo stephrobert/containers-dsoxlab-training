@@ -1,191 +1,161 @@
-# Deux conflits de port, deux causes
+# Un port déjà pris
 
-La leçon oppose le port tenu par un conteneur et celui tenu par un programme de
-l'hôte. Ce cours ajoute cinq cas qui brouillent ce diagnostic : le même port
-sur deux adresses, une publication trop large, un conteneur arrêté qui perd sa
-place, un conteneur que `docker ps` ne montre pas comme coupable, et un
-`docker-proxy` à rattacher à son conteneur.
-
-Vous travaillez sur des conteneurs `essai-*` et les ports 18400 à 18410. Le
-challenge porte sur d'autres conteneurs et les ports 18200 et 18201.
+Deux conteneurs ne peuvent pas publier le même port. Le responsable n'est pas toujours un conteneur.
 
 Page associée : [Publier un port Docker sans exposer tout l'hôte](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/publier-un-port/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run troubleshoot-conflit-de-port
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. La fonction `repondeur`
-lance un conteneur qui répond une ligne sur son port 80. **Gardez le même
-terminal jusqu'au nettoyage** : les variables n'existent que dans lui.
+Le lab prépare des conteneurs et occupe les ports 18200 et 18201. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 💢 1. Provoquer le conflit
 
 ```bash
-IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-HOTE=$(ip -o -4 route get 1.1.1.1 | awk '{for (i = 1; i <= NF; i++) if ($i == "src") print $(i + 1)}')
-repondeur() { docker run -d "$@" "$IMAGE" sh -c 'exec nc -ll -p 80 -e echo "ici $(hostname)"'; }
-docker version --format '{{.Server.Version}}'
+docker run -d --name essai-premier -p 8401:80 nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+docker run -d --name essai-second -p 8401:80 nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
 ```
 
 ```text
-29.9.2
+fb571e8df39f...
+20e3efe1c541...
+docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint essai-second (5623f5a4a108...): Bind for 0.0.0.0:8401 failed: port is already allocated
+
+Run 'docker run --help' for more information
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
+`port is already allocated` : Docker a déjà donné ce port à un conteneur.
 
-## 🏠 Exercice 1 : le même port sur deux adresses
-
-Publiez le port 18400 deux fois, sur deux adresses différentes :
+## 👻 2. Le conteneur refusé existe quand même
 
 ```bash
-repondeur --name essai-local -p 127.0.0.1:18400:80 > /dev/null
-repondeur --name essai-reseau -p "$HOTE":18400:80 > /dev/null
-docker ps --filter name=essai- --format '{{.Names}} {{.Ports}}'
-nc -w 3 127.0.0.1 18400
-nc -w 3 "$HOTE" 18400
+docker ps -a --filter name=essai-
 ```
 
 ```text
-essai-reseau 10.10.120.11:18400->80/tcp
-essai-local 127.0.0.1:18400->80/tcp
-ici 22c921835936
-ici 90974931fac2
+CONTAINER ID   IMAGE          COMMAND                  CREATED                  STATUS                  PORTS                                     NAMES
+20e3efe1c541   nginx:1.30.5   "/docker-entrypoint.…"   Less than a second ago   Created                                                           essai-second
+fb571e8df39f   nginx:1.30.5   "/docker-entrypoint.…"   Less than a second ago   Up Less than a second   0.0.0.0:8401->80/tcp, [::]:8401->80/tcp   essai-premier
 ```
 
-Aucun conflit : ce qui est unique, c'est l'adresse et le port ensemble. Deux
-services différents répondent donc sur le même numéro, selon l'adresse appelée.
-Un test en local peut ainsi réussir sur un autre service que celui vu du
-réseau.
-
-## 📐 Exercice 2 : une publication trop large
-
-Demandez maintenant le même port sur toutes les interfaces :
+`essai-second` est à l'état `Created`. Il occupe son nom.
 
 ```bash
-repondeur --name essai-partout -p 18400:80 2>&1 | grep -o 'Bind for.*'
-docker ps --filter name=essai-partout --format '{{.Names}}' | wc -l
+docker run -d --name essai-second -p 8402:80 nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
 ```
 
 ```text
-Bind for 127.0.0.1:18400 failed: port is already allocated
-0
+docker: Error response from daemon: Conflict. The container name "/essai-second" is already in use by container "20e3efe1c541...". You have to remove (or rename) that container to be able to reuse that name.
+
+Run 'docker run --help' for more information
 ```
 
-Toutes les interfaces comprennent `127.0.0.1`, déjà pris. Le message nomme
-l'adresse en conflit, et non `0.0.0.0` que vous avez demandée : c'est l'indice.
-`docker ps` ne montre pas ce conteneur : il n'a pas démarré.
+Relancer avec le même nom donne une autre erreur : supprimez d'abord.
 
-## 💤 Exercice 3 : un conteneur arrêté perd son port
-
-Arrêtez `essai-local`, donnez son port à un autre, puis essayez de le relancer
-:
+## 🕵️ 3. Trouver le conteneur qui tient le port
 
 ```bash
-docker stop --timeout 1 essai-local > /dev/null
-repondeur --name essai-remplacant -p 127.0.0.1:18400:80 > /dev/null
-docker start essai-local 2>&1 | grep -o 'Bind for.*'
-docker container inspect essai-local --format 'statut={{.State.Status}} code={{.State.ExitCode}} erreur={{.State.Error}}' | cut -c1-80
+docker rm essai-second
+docker ps --filter publish=8401
 ```
 
 ```text
-Bind for 127.0.0.1:18400 failed: port is already allocated
-statut=exited code=143 erreur=failed to set up container networking: driver fail
+essai-second
+CONTAINER ID   IMAGE          COMMAND                  CREATED                  STATUS                  PORTS                                     NAMES
+fb571e8df39f   nginx:1.30.5   "/docker-entrypoint.…"   Less than a second ago   Up Less than a second   0.0.0.0:8401->80/tcp, [::]:8401->80/tcp   essai-premier
 ```
 
-Un conteneur arrêté ne réserve pas son port. Au redémarrage, il échoue alors
-que sa configuration n'a pas changé. Le statut reste `exited` avec le code de
-l'arrêt précédent : seul `.State.Error` dit qu'un démarrage vient d'échouer.
+`--filter publish=` répond directement.
 
-## 👻 Exercice 4 : un coupable que docker ps ne désigne pas
-
-Un conteneur lancé avec `--network host` ouvre ses ports directement sur la
-machine :
+## 🖥️ 4. Quand ce n'est pas un conteneur
 
 ```bash
-docker run -d --name essai-hote --network host "$IMAGE" nc -lk -p 18410 > /dev/null
+python3 -m http.server 8403 > /dev/null 2>&1 &
 sleep 1
-repondeur --name essai-refuse -p 18410:80 2>&1 | grep -o 'failed to bind.*'
-docker ps --filter publish=18410 --format '{{.Names}}' | wc -l
-PID=$(sudo ss -ltnp | grep ':18410' | grep -o 'pid=[0-9]*' | cut -d= -f2)
-cat /proc/$PID/cgroup | cut -c1-40
-docker container inspect "$(grep -oE '[0-9a-f]{64}' /proc/$PID/cgroup)" --format '{{.Name}}'
+docker run -d --name essai-second -p 8403:80 nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
 ```
 
 ```text
-failed to bind host port 0.0.0.0:18410/tcp: address already in use
-0
-0::/system.slice/docker-0844226cdb3941bb
-/essai-hote
+a7647905376a...
+docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint essai-second (dbebecef9aaa...): failed to bind host port 0.0.0.0:8403/tcp: address already in use
+
+Run 'docker run --help' for more information
 ```
 
-Le message est celui d'un programme de l'hôte, et le filtre `publish` ne trouve
-rien. Le coupable est pourtant un conteneur : le cgroup de son processus porte
-l'identifiant du conteneur, que `docker container inspect` traduit en nom.
-Avant de conclure « hors de Docker », lisez donc `/proc/<pid>/cgroup`.
-
-## 🧷 Exercice 5 : de docker-proxy au conteneur
-
-`ss` nomme `docker-proxy` pour tous les ports publiés. Retrouvez le conteneur
-servi par celui du port 18400 en local :
+Un programme de la machine écoute déjà sur 8403. Le message change : `address already in use`.
 
 ```bash
-PID=$(sudo ss -ltnp | grep '127.0.0.1:18400' | grep -o 'pid=[0-9]*' | cut -d= -f2)
-ps -o args= -p "$PID" | grep -o 'container-ip.*-container-port [0-9]*'
-docker ps --filter publish=18400 --format '{{.Names}} {{.Ports}}'
+docker ps --filter publish=8403
 ```
 
 ```text
-container-ip 172.17.0.3 -container-port 80
-essai-remplacant 127.0.0.1:18400->80/tcp
-essai-reseau 10.10.120.11:18400->80/tcp
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
 ```
 
-La ligne de commande de `docker-proxy` donne l'adresse et le port du conteneur.
-`docker ps` avec le filtre répond plus vite, mais il rend les deux conteneurs
-qui publient 18400 : la colonne des ports les départage.
+La liste est vide : aucun conteneur n'est en cause.
+
+```bash
+sudo ss -ltnp 'sport = :8403'
+```
+
+```text
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      5            0.0.0.0:8403      0.0.0.0:*    users:(("python3",pid=12336,fd=3))
+```
+
+`ss` liste les ports en écoute. La dernière colonne nomme le programme et son PID.
+
+## ✅ 5. Libérer ou choisir un autre port
+
+```bash
+kill %1
+docker rm essai-second
+docker run -d --name essai-second -p 8403:80 nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+docker port essai-second
+```
+
+```text
+essai-second
+56ea80bdadec...
+80/tcp -> 0.0.0.0:8403
+80/tcp -> [::]:8403
+```
+
+On arrête le programme, ou on publie ailleurs.
 
 ## 🧹 Nettoyage
 
 ```bash
-docker rm -f essai-local essai-reseau essai-partout essai-remplacant essai-hote essai-refuse > /dev/null
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-sudo ss -ltn | grep -cE ':184(00|10)'
+docker rm -f essai-premier essai-second
 ```
 
-```text
-0
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset troubleshoot-conflit-de-port
-dsoxlab check troubleshoot-conflit-de-port
-```
-
-```text
-╭─ Résultat : troubleshoot-conflit-de-port ─╮
-│  0 / 100 pts                              │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests          │
-╰───────────────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
+Les conteneurs d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : deux conteneurs refusés, deux causes, et aucun
-service en marche à couper.
+À vous : deux ports sont pris, par deux responsables différents.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge troubleshoot-conflit-de-port
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run troubleshoot-conflit-de-port
-dsoxlab challenge troubleshoot-conflit-de-port
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check troubleshoot-conflit-de-port
 ```

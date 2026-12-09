@@ -1,187 +1,148 @@
-# Une boucle de redémarrage, et deux issues
+# Un conteneur qui redémarre sans fin
 
-La leçon explique les politiques de redémarrage et la réparation d'une boucle.
-Ce cours ajoute cinq gestes d'enquête : mesurer la cadence des relances,
-reconnaître une boucle sans échec, isoler les journaux du dernier essai,
-examiner un conteneur qui ne reste pas en marche, et plafonner les relances sans
-le recréer.
-
-Vous travaillez sur `essai-boucle` et `essai-zero`. Le challenge porte sur les
-conteneurs `appli-*` : n'y touchez pas pendant le cours.
+La politique de redémarrage relance un conteneur qui échoue. Elle rend la panne visible, elle n'en est pas la cause.
 
 Page associée : [Lire un échec de démarrage Docker : codes et boucles](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/execution-depannage/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run troubleshoot-boucle-de-redemarrage
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. Lancez deux conteneurs
-qui bouclent. La fonction `attendre` patiente jusqu'au moment où un conteneur
-est entre deux essais. **Gardez le même terminal jusqu'au nettoyage.**
+Le lab prépare `appli-plafond`, `appli-sans-fin` et `appli-saine`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🔁 1. Créer une boucle
 
 ```bash
-IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-DEBUT=$(date +%s)
-docker run -d --name essai-boucle --restart always "$IMAGE" sh -c 'echo "essai $(date +%T)"; echo reste > /trace.txt; exit 1' > /dev/null
-docker run -d --name essai-zero --restart always "$IMAGE" sh -c 'echo tache finie; exit 0' > /dev/null
-attendre() { until [ "$(docker container inspect "$1" --format '{{.State.Restarting}}')" = true ]; do sleep 0.2; done; }
-docker version --format '{{.Server.Version}}'
+docker run -d --name essai-boucle --restart always alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sh -c 'echo reglage manquant; exit 1'
+sleep 10
+docker ps -a --filter name=essai-boucle
 ```
 
 ```text
-29.9.2
+851ef2f019f2...
+CONTAINER ID   IMAGE           COMMAND                  CREATED          STATUS                         PORTS     NAMES
+851ef2f019f2   alpine:3.24.3   "sh -c 'echo reglage…"   10 seconds ago   Restarting (1) 2 seconds ago             essai-boucle
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les heures et les nombres d'essais seront différents chez vous.
+`--restart always` relance après chaque sortie. L'état affiche `Restarting`, avec le dernier code entre parenthèses.
 
-## ⏱️ Exercice 1 : mesurer la cadence des relances
-
-Chaque fin du programme produit un événement `die`. Calculez l'écart en secondes
-entre deux fins :
+## 📜 2. Lire les journaux
 
 ```bash
-sleep 12
-docker events --since "$DEBUT" --until "$(date +%s)" --filter container=essai-boucle --filter event=die --format '{{.Time}}' | awk 'NR>1 {printf "%d ", $1-avant} {avant=$1} END {print ""}'
-docker container inspect essai-boucle --format 'relances={{.RestartCount}}'
+docker logs essai-boucle
 ```
 
 ```text
-0 1 0 1 2 3
-relances=7
+reglage manquant
+reglage manquant
+reglage manquant
+reglage manquant
+reglage manquant
+reglage manquant
+reglage manquant
 ```
 
-Les écarts s'allongent : Docker attend de plus en plus longtemps. Cette trace
-sert aussi après coup, pour dater le début d'une boucle.
+Le message revient à chaque tentative. C'est lui qui dit quoi corriger.
 
-## 0️⃣ Exercice 2 : une boucle sans échec
-
-Le second conteneur boucle aussi. Regardez son code :
+## 🔢 3. Compter les tentatives
 
 ```bash
-attendre essai-zero
-docker ps -a --filter name=essai-zero --format '{{.Names}} {{.Status}}'
-docker logs --tail 1 essai-zero
+docker inspect essai-boucle
 ```
 
 ```text
-essai-zero Restarting (0) 4 seconds ago
-tache finie
+        "Name": "/essai-boucle",
+        "RestartCount": 7,
+                "Name": "always",
+                "MaximumRetryCount": 0
+                    "Name": "overlayfs"
 ```
 
-`Restarting (0)` : le programme réussit et se termine, et la politique `always`
-le relance. Il n'y a rien à réparer dans le programme. C'est la politique qui ne
-convient pas à une tâche qui a une fin.
+`RestartCount` compte les relances, `Name` sous `RestartPolicy` donne la politique.
 
-## 📜 Exercice 3 : les journaux du dernier essai
-
-Les journaux d'un conteneur en boucle mélangent tous les essais. Comptez les
-lignes, puis ne gardez que la dernière, datée :
+## 🛑 4. Mettre un plafond
 
 ```bash
-docker logs essai-boucle | wc -l
-docker logs --tail 1 --timestamps essai-boucle
+docker run -d --name essai-plafond --restart on-failure:3 alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sh -c 'echo reglage manquant; exit 1'
+sleep 10
+docker ps -a --filter name=essai-plafond
+docker inspect essai-plafond
 ```
 
 ```text
-7
-2026-11-24T09:53:55.490754079Z essai 09:53:55
+CONTAINER ID   IMAGE           COMMAND                  CREATED          STATUS                     PORTS     NAMES
+233300ea94b8   alpine:3.24.3   "sh -c 'echo reglage…"   11 seconds ago   Exited (1) 8 seconds ago             essai-plafond
+        "Name": "/essai-plafond",
+        "RestartCount": 3,
+                "MaximumRetryCount": 3
 ```
 
-`--timestamps` date la ligne, en temps universel. Avec `--since` et cette date,
-vous isolez les lignes d'un seul essai quand le programme en écrit plusieurs.
+Après trois relances, Docker renonce : l'état reste `Exited`, et `RestartCount` ne bouge plus.
 
-## 🔬 Exercice 4 : examiner un conteneur qui ne tient pas
-
-Vous voulez voir les fichiers du conteneur, mais il ne reste pas en marche :
+## 🩺 5. Corriger la cause
 
 ```bash
-attendre essai-boucle
-docker exec essai-boucle cat /trace.txt
-docker diff essai-boucle
-docker commit essai-boucle essai-autopsie:1 > /dev/null
-docker run --rm essai-autopsie:1 cat /trace.txt
+docker rm -f essai-boucle
+docker run -d --name essai-boucle --restart always -e REGLAGE=ok alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sh -c 'test -n "$REGLAGE" || exit 1; sleep 600'
+sleep 3
+docker ps --filter name=essai-boucle
 ```
 
 ```text
-Error response from daemon: Container 764de12d158c610dd7c3e4511ec284da99c6cb6955e3505479d6cd692ecaf443 is restarting, wait until the container is running
-A /trace.txt
-reste
-```
-
-`docker exec` est refusé entre deux essais. `docker diff` liste quand même ce que
-le programme a écrit. `docker commit` fige les fichiers du conteneur dans une
-image, que vous ouvrez avec une autre commande. Le conteneur d'origine continue
-de boucler, intact.
-
-## 🛑 Exercice 5 : plafonner sans recréer
-
-`docker update` change la politique d'un conteneur existant. Donnez un plafond
-aux deux, attendez, puis redémarrez `essai-boucle` :
-
-```bash
-docker update --restart on-failure:2 essai-zero essai-boucle
-sleep 20
-docker ps -a --filter name=^essai- --format '{{.Names}} {{.Status}}'
-docker start essai-boucle > /dev/null
-sleep 6
-docker container inspect essai-boucle --format 'relances={{.RestartCount}} statut={{.State.Status}} code={{.State.ExitCode}}'
-```
-
-```text
-essai-zero
 essai-boucle
-essai-zero Exited (0) 19 seconds ago
-essai-boucle Exited (1) 19 seconds ago
-relances=2 statut=exited code=1
+c7335c29689f...
+CONTAINER ID   IMAGE           COMMAND                   CREATED         STATUS         PORTS     NAMES
+c7335c29689f   alpine:3.24.3   "sh -c 'test -n \"$RE…"   3 seconds ago   Up 3 seconds             essai-boucle
 ```
 
-Les deux se sont arrêtés, pour deux raisons : `essai-zero` a rendu 0, que
-`on-failure` ne relance pas, et `essai-boucle` avait déjà dépassé son plafond.
-Après `docker start`, le compteur est reparti de zéro et s'est arrêté à 2. La
-panne, elle, est toujours là : la boucle a cessé, rien n'est réparé.
+Une fois le réglage fourni, le conteneur tient. La politique n'a pas changé.
+
+## ✏️ 6. Changer la politique sans recréer
+
+```bash
+docker update --restart no essai-boucle
+docker inspect essai-boucle
+```
+
+```text
+essai-boucle
+                "Name": "no",
+```
+
+`docker update` modifie un conteneur existant.
 
 ## 🧹 Nettoyage
 
 ```bash
-docker rm -f essai-boucle essai-zero > /dev/null
-docker rmi essai-autopsie:1 > /dev/null
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker rm -f essai-boucle essai-plafond
 ```
 
-```text
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset troubleshoot-boucle-de-redemarrage
-dsoxlab check troubleshoot-boucle-de-redemarrage
-```
-
-```text
-╭─ Résultat : troubleshoot-boucle-de-redemarrage ─╮
-│  0 / 100 pts                                    │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests                │
-╰─────────────────────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
+Les conteneurs d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : lire deux conteneurs en échec, lever leur cause, et
-laisser le moteur relancer celui qui boucle sans lui retirer sa politique.
+À vous : un même défaut, trois comportements.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge troubleshoot-boucle-de-redemarrage
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run troubleshoot-boucle-de-redemarrage
-dsoxlab challenge troubleshoot-boucle-de-redemarrage
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check troubleshoot-boucle-de-redemarrage
 ```

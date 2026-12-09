@@ -1,217 +1,159 @@
-# Cgroups: what a container may consume
+# Limit memory and processes
 
-The lesson finds a container's cgroup and reads its ceilings there. This course
-looks at what the kernel does with them: a full memory that is not, a ceiling
-changed live, refused settings, a write made behind Docker's back, and a
-ceiling common to several containers.
-
-You work on `essai-*` containers and an `essai.slice` slice. The challenge uses
-`mesure`, `libre` and `bride`: do not touch them during the course.
+By default a container can take all the memory. You will set limits and read them where the kernel stores them.
 
 Related page: [Namespaces and cgroups: measure a container's isolation](https://www.stephane-robert.info/en/docs/docker/measure-container-isolation/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run internes-cgroups-v2
 ```
 
-You are connected to `docker.lab`, where the engine runs. `cg` returns the
-directory of a container's cgroup. **Keep the same terminal until the
-cleanup**: the variables only exist in it.
+The lab prepares the `mesure` and `libre` containers. They belong to the challenge: **do not touch them during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 📊 1. See the usage
 
 ```bash
-mkdir -p ~/essai-cgroup && cd ~/essai-cgroup
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-cg() { echo /sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' "$1").scope; }
+docker run -d --name essai-large alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 3600
+docker stats --no-stream essai-large
 ```
 
 ```text
-29.9.2
+e70dcf54aae3...
+CONTAINER ID   NAME          CPU %     MEM USAGE / LIMIT   MEM %     NET I/O        BLOCK I/O   PIDS
+e70dcf54aae3   essai-large   0.00%     336KiB / 9.712GiB   0.00%     1.25kB / 84B   0B / 0B     1
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
+The `MEM USAGE / LIMIT` column compares used memory to the limit. Without a setting, the limit is all the machine memory.
 
-## 💧 Exercise 1: a full memory that is not
-
-Write a 200 MB file in a container capped at 64 MB, and look at what its memory
-is made of:
+## 🧢 2. Set a limit
 
 ```bash
-docker run -d --init --name essai-m --memory 64m "$IMAGE" sleep 600 > /dev/null
-C=$(cg essai-m)
-docker exec essai-m dd if=/dev/zero of=/f bs=1M count=200 2>&1 | grep -o '200.0MB'
-[ "$(cat $C/memory.current)" -gt 60000000 ] && echo 'memoire au plafond'
-awk '/^(anon|file) / {print $1, int($2/1048576) " Mo"}' $C/memory.stat
-awk '/^oom_kill / {print "tues : " $2}' $C/memory.events
-[ "$(awk '/^max / {print $2}' $C/memory.events)" -gt 0 ] && echo 'plafond touche'
+docker run -d --name essai-borne --memory 64m alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 3600
+docker stats --no-stream essai-borne
 ```
 
 ```text
-200.0MB
-memoire au plafond
-anon 0 Mo
-file 60 Mo
-tues : 0
-plafond touche
+fbb44c51d515...
+CONTAINER ID   NAME          CPU %     MEM USAGE / LIMIT   MEM %     NET I/O      BLOCK I/O   PIDS
+fbb44c51d515   essai-borne   0.00%     352KiB / 64MiB      0.54%     348B / 84B   0B / 0B     1
 ```
 
-The container is at its ceiling and all is well: these pages come from the
-written file, and the kernel gives them back when it needs to. The program's
-memory is the `anon` line. A ceiling touched is not a breakdown; a non-zero
-`oom_kill` line is one.
+`--memory 64m` caps at 64 MiB.
 
-## 🎚️ Exercise 2: a ceiling changed live
-
-Raise the ceiling, then lower it below what the container uses, without
-restarting it:
+## 📂 3. Read the limit on the kernel side
 
 ```bash
-cat $C/memory.max $C/memory.swap.max
-docker update --memory 128m --memory-swap 128m essai-m > /dev/null
-cat $C/memory.max $C/memory.swap.max
-docker update --memory 8m --memory-swap 8m essai-m > /dev/null
-cat $C/memory.max
-[ "$(cat $C/memory.current)" -le 8388608 ] && echo 'le noyau a rendu les pages'
-docker inspect essai-m --format '{{.State.Status}}, redemarrages : {{.RestartCount}}'
+docker exec essai-borne cat /sys/fs/cgroup/memory.max
 ```
 
 ```text
 67108864
-67108864
-134217728
-0
-8388608
-le noyau a rendu les pages
-running, redemarrages : 0
 ```
 
-`memory.swap.max` only counts swap: at first, 64 MB of memory **and** 64 MB of
-swap. When both options have the same value, swap is zero. The change is
-immediate, and lowering the ceiling forces the kernel to take back the cache.
-
-## 🚫 Exercise 3: refused settings
-
-Ask for too little, ask for a contradiction, and read who refuses:
+A **cgroup** is the group where the kernel counts and limits resources. The value is in bytes: 64 × 1024 × 1024.
 
 ```bash
-docker run --rm --memory 1m "$IMAGE" true 2>&1 | grep -o 'Minimum memory limit.*'
-docker run --rm --memory 64m --memory-swap 32m "$IMAGE" true 2>&1 | grep -o 'Minimum memoryswap limit.*limit'
-docker update --memory-reservation 4m essai-m 2>&1 | grep -o 'Minimum memory reservation.*'
-docker update --memory 64m --memory-swap 64m essai-m > /dev/null
-docker update --memory-reservation 16m essai-m > /dev/null
-cat $C/memory.low
+docker exec essai-large cat /sys/fs/cgroup/memory.max
 ```
 
 ```text
-Minimum memory limit allowed is 6MB
-Minimum memoryswap limit should be larger than memory limit
-Minimum memory reservation allowed is 6MB
-16777216
+max
 ```
 
-It is the daemon that refuses, before the kernel is consulted. The last option
-sets another file: `memory.low` is a share that the kernel avoids taking back
-when the machine runs short of memory. It is not a ceiling.
+`max`: no limit.
 
-## ✏️ Exercise 4: a write behind Docker's back
-
-Change the ceiling in the file, compare with what Docker says, then restart:
+## 🗺️ 4. The same file seen from the machine
 
 ```bash
-sh -c "echo 33554432 > $C/memory.max" 2>&1 | grep -o 'Permission denied'
-echo 33554432 | sudo tee $C/memory.max
-docker inspect essai-m --format 'Docker croit : {{.HostConfig.Memory}}'
-docker restart --timeout 1 essai-m > /dev/null
-cat $C/memory.max
+ls -d /sys/fs/cgroup/system.slice/docker-*.scope
 ```
 
 ```text
-Permission denied
-33554432
-Docker croit : 67108864
-67108864
+/sys/fs/cgroup/system.slice/docker-e70dcf54aae3....scope
+/sys/fs/cgroup/system.slice/docker-fbb44c51d515....scope
 ```
 
-Reading is open to all, writing needs root. The kernel did apply the write and
-Docker knew nothing of it: meanwhile, `docker inspect` was wrong. The restart
-recreated the cgroup with Docker's value. Go through `docker update`, and check
-in the file.
-
-## 🗂️ Exercise 5: a ceiling for several containers
-
-Create a systemd slice capped at 20 tasks, and put two containers in it:
+Each container has its folder. The long name is the **full** container ID, shown by `docker ps --no-trunc`.
 
 ```bash
-printf '[Slice]\nTasksMax=20\n' | sudo tee /etc/systemd/system/essai.slice > /dev/null
-sudo systemctl daemon-reload
-for i in 1 2; do docker run -d --init --cgroup-parent essai.slice --name essai-s$i "$IMAGE" sleep 600 > /dev/null; done
-T=/sys/fs/cgroup/essai.slice
-ls -d $T/docker-* | wc -l; cat $T/pids.max
-docker exec essai-s1 sh -c 'i=0; while [ $i -lt 30 ]; do sleep 15 & i=$((i+1)); done' 2>&1 | tail -1 | grep -o "can't fork"
-docker exec essai-s2 true 2>&1 | grep -o 'Resource temporarily unavailable' | head -1
-awk '/^max/ {print ($2 > 0) ? "la tranche a refuse" : "rien"}' $T/pids.events
-awk '/^max/ {print "un conteneur : " $2}' $T/docker-*/pids.events
+docker ps --no-trunc --filter name=essai-borne
 ```
 
 ```text
-2
+CONTAINER ID                                                       IMAGE                                                                                   COMMAND        CREATED         STATUS         PORTS     NAMES
+fbb44c51d515...   alpine:3.24.3@sha256:be2656061b53...   "sleep 3600"   2 seconds ago   Up 2 seconds             essai-borne
+```
+
+## 🔢 5. Limit processes
+
+```bash
+docker run -d --name essai-peu --pids-limit 20 alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 3600
+docker exec essai-peu cat /sys/fs/cgroup/pids.max
+```
+
+```text
+4948d2b63b3d...
 20
-can't fork
-Resource temporarily unavailable
-la tranche a refuse
-un conteneur : 0
-un conteneur : 0
 ```
 
-The first container took everything, and it is the **second** that can no
-longer start anything. The containers' counters say zero, because the refusal
-comes from higher up: the tightest ceiling on the path wins. When a refusal
-seems unexplainable, go up the parent directories.
+`--pids-limit` protects the machine from a program that creates processes endlessly.
 
-## 🧹 Cleanup
+## 💥 6. Exceed the limit
 
 ```bash
-cd ~
-docker ps -aq --filter name=essai- | xargs docker rm -f > /dev/null
-sudo systemctl stop essai.slice; sudo rm /etc/systemd/system/essai.slice; sudo systemctl daemon-reload
-rm -rf ~/essai-cgroup
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker run --name essai-glouton --memory 32m --memory-swap 32m alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a tail /dev/zero
+docker ps -a --filter name=essai-glouton
 ```
 
 ```text
-0
+CONTAINER ID   IMAGE           COMMAND            CREATED        STATUS                                PORTS     NAMES
+bca8c0462e42   alpine:3.24.3   "tail /dev/zero"   1 second ago   Exited (137) Less than a second ago             essai-glouton
 ```
 
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
+`tail /dev/zero` fills memory endlessly. The kernel kills it: code `137`. `--memory-swap` equal to `--memory` forbids spilling to disk.
 
 ```bash
-exit
-dsoxlab reset internes-cgroups-v2
-dsoxlab check internes-cgroups-v2
+docker inspect essai-glouton
 ```
 
 ```text
-╭─── Result: internes-cgroups-v2 ───╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
-╰───────────────────────────────────╯
+            "OOMKilled": true,
 ```
 
-0 out of 4: that is the expected result. The challenge is ready.
+The `OOMKilled` line confirms that memory ran out.
+
+## 🧹 Clean up
+
+```bash
+docker rm -f essai-large essai-borne essai-peu essai-glouton
+```
+
+The practice containers are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: two containers to compare, and a third to cap
-twice.
+Your turn: find the limits of two containers and cap a third one.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge internes-cgroups-v2
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run internes-cgroups-v2
-dsoxlab challenge internes-cgroups-v2
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check internes-cgroups-v2
 ```

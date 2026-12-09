@@ -1,208 +1,156 @@
 # Interroger un conteneur en marche
 
-La leçon donne quatre commandes pour quatre questions : journaux, adresse, port
-et fichier écrit. Ce cours vous place devant cinq autres cas : une erreur que
-`grep` ne voit pas dans les journaux, une commande de lancement perdue, un
-conteneur sur plusieurs réseaux, un port déjà pris, et un conteneur qui n'a pas
-l'outil dont vous avez besoin.
+Un conteneur tourne et vous voulez savoir ce qu'il fait. Tout se demande à Docker,
+sans arrêter le conteneur. Vous allez poser une question à la fois à un serveur web.
 
-Vous travaillez sur `essai-guichet`. Le challenge porte sur `greffier`, déjà en
-marche : n'y touchez pas pendant le cours.
-
-Page associée : [Inspecter un conteneur en marche avec Docker](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/inspecter-un-conteneur/).
+Page associée : [Inspecter un conteneur en marche](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/inspecter-un-conteneur/).
 
 ## 🔧 Avant de commencer
-
-Lancez le lab :
 
 ```bash
 dsoxlab run docker-inspecter-un-conteneur
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. Lancez le conteneur
-d'essai, que les exercices vous feront interroger. **Gardez le même terminal
-jusqu'au nettoyage** : les variables n'existent que dans lui.
+Vous êtes connecté à `docker.lab`. Le conteneur `greffier` sert au challenge : n'y touchez pas pendant le cours.
+
+Les sorties viennent de Docker 29.9.2 sur Debian 13, le 8 décembre 2026. Vos
+identifiants, dates et durées seront différents.
+
+## ▶️ Lancer un serveur d'essai
 
 ```bash
-IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker run -d --name essai-guichet -e MODE=demo -v essai-donnees:/donnees \
-  --restart on-failure:3 -p 127.0.0.1:8099:8000 "$IMAGE" \
-  sh -c 'echo "guichet ouvert"; echo "ERREUR cle absente" >&2; exec nc -lk -p 8000 -e cat' > /dev/null
-sleep 1
-docker version --format '{{.Server.Version}}'
+docker run -d --name essai-web -e MODE=demo -p 8099:80 nginx:1.30-alpine
+```
+
+`-e` donne une variable d'environnement. `-p 8099:80` relie le port 8099 de la
+machine au port 80 du conteneur.
+
+```bash
+curl -I http://localhost:8099
 ```
 
 ```text
-29.9.2
+HTTP/1.1 200 OK
+Server: nginx/1.30.8
+...
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses seront différentes chez vous.
-
-## 📜 Exercice 1 : l'erreur que `grep` ne voit pas
-
-`docker logs` rend séparément la sortie standard et la sortie d'erreur du
-conteneur. Masquez la sortie d'erreur, puis comptez les lignes `ERREUR` avec et
-sans elle :
+## 📜 1. Qu'a-t-il écrit ?
 
 ```bash
-docker logs essai-guichet 2> /dev/null
-docker logs essai-guichet 2> /dev/null | grep -c ERREUR
-docker logs essai-guichet 2>&1 | grep -c ERREUR
+docker logs essai-web
+```
+
+Vous voyez son démarrage puis chaque visite. Pour la dernière ligne seulement :
+
+```bash
+docker logs --tail 1 essai-web
 ```
 
 ```text
-guichet ouvert
-0
-1
+172.17.0.1 - - [08/Dec/2026:19:52:01 +0000] "HEAD / HTTP/1.1" 200 0 "-" "curl/8.14.1" "-"
 ```
 
-Un tube ne transmet que la sortie standard. Sans `2>&1`, `grep` ne reçoit pas
-le message d'erreur et vous pourriez conclure qu'il n'existe pas. Écrivez
-`docker logs <nom> 2>&1 | grep …` par réflexe.
-
-## 🧾 Exercice 2 : retrouver la commande de lancement
-
-La commande `docker run` d'origine n'est écrite nulle part sur l'hôte. Le moteur
-en garde les réglages, à condition de savoir où les demander :
+## 🚪 2. Sur quel port répond-il ?
 
 ```bash
-docker container inspect essai-guichet --format 'image    {{.Config.Image}}
-commande {{json .Config.Cmd}}
-env      {{json .Config.Env}}
-reprise  {{.HostConfig.RestartPolicy.Name}}:{{.HostConfig.RestartPolicy.MaximumRetryCount}}
-montages {{range .Mounts}}{{.Type}} {{.Name}} -> {{.Destination}}{{end}}
-ports    {{json .HostConfig.PortBindings}}'
+docker port essai-web
 ```
 
 ```text
-image    alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-commande ["sh","-c","echo \"guichet ouvert\"; echo \"ERREUR cle absente\" >&2; exec nc -lk -p 8000 -e cat"]
-env      ["MODE=demo","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
-reprise  on-failure:3
-montages volume essai-donnees -> /donnees
-ports    {"8000/tcp":[{"HostIp":"127.0.0.1","HostPort":"8099"}]}
+80/tcp -> 0.0.0.0:8099
+80/tcp -> [::]:8099
 ```
 
-`Config` décrit ce que le conteneur exécute : image, commande, variables.
-`HostConfig` décrit ce que vous avez demandé à l'hôte : redémarrage, ports.
-`Mounts` donne les données montées. Avec ces six lignes, vous pouvez relancer le
-conteneur à l'identique. `PATH` vient de l'image et non de la ligne de commande.
-Les variables s'affichent en clair : un mot de passe passé par `-e` est lisible
-par toute personne qui peut interroger le moteur.
+À gauche le port du conteneur, à droite l'adresse et le port de la machine, en IPv4
+puis en IPv6.
 
-## 🌐 Exercice 3 : un conteneur sur deux réseaux
+## 🌐 3. Quelle est son adresse ?
 
-Rattachez le conteneur à un second réseau, puis demandez son adresse avec les
-deux formes de la leçon :
+`docker inspect` affiche toute la fiche du conteneur, qui est longue. `--format`
+choisit une seule information, en suivant son chemin dans la fiche :
 
 ```bash
-docker network create essai-arriere > /dev/null
-docker network connect essai-arriere essai-guichet
-docker container inspect essai-guichet --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'
-docker container inspect essai-guichet --format '{{range $nom, $c := .NetworkSettings.Networks}}{{println $nom $c.IPAddress}}{{end}}'
+docker inspect essai-web --format '{{.NetworkSettings.Networks.bridge.IPAddress}}'
 ```
 
 ```text
-172.17.0.3172.18.0.2
-bridge 172.17.0.3
-essai-arriere 172.18.0.2
+172.17.0.2
 ```
 
-Sans séparateur, les deux adresses se collent en une valeur inutilisable, et un
-script ne verrait rien d'anormal. La seconde forme nomme chaque réseau, et
-`println` termine chaque ligne. Utilisez-la dès qu'un conteneur peut avoir
-plusieurs réseaux.
-
-## 🚪 Exercice 4 : qui occupe ce port ?
-
-Essayez de publier un port déjà pris, puis cherchez qui le tient. Les filtres
-de `docker ps` répondent aussi pour un volume et pour un réseau :
+`bridge` est le nom du réseau par défaut. La même méthode lit les variables :
 
 ```bash
-docker run --rm -p 127.0.0.1:8099:80 "$IMAGE" true 2>&1 | grep -o 'Bind for.*'
-docker ps --filter publish=8099 --format '{{.Names}} {{.Ports}}'
-docker ps --filter volume=essai-donnees --format '{{.Names}}'
-docker ps --filter network=essai-arriere --format '{{.Names}}'
+docker inspect essai-web --format '{{.Config.Env}}'
 ```
 
 ```text
-Bind for 127.0.0.1:8099 failed: port is already allocated
-essai-guichet 127.0.0.1:8099->8000/tcp
-essai-guichet
-essai-guichet
+[MODE=demo PATH=/usr/local/sbin:/usr/local/bin:... NGINX_VERSION=1.30.8 ...]
 ```
 
-Le message d'erreur ne nomme pas le coupable. `--filter publish=8099` le donne
-aussitôt. `volume=` et `network=` répondent à la même question avant de
-supprimer un volume ou un réseau : qui s'en sert encore ?
+Les variables s'affichent en clair : n'y mettez pas de mot de passe.
 
-## 🧰 Exercice 5 : un conteneur sans l'outil voulu
-
-L'image ne contient pas `ss`. Au lieu d'y installer quelque chose, entrez
-depuis l'hôte dans le seul réseau du conteneur, avec les outils de l'hôte :
+## 📁 4. Quels fichiers a-t-il modifiés ?
 
 ```bash
-docker exec essai-guichet ss -ltn
-PID=$(docker container inspect essai-guichet --format '{{.State.Pid}}')
-sudo nsenter --target "$PID" --net ss -ltn
-sudo cat /proc/$PID/root/etc/alpine-release
+docker exec essai-web touch /tmp/essai.txt
+docker diff essai-web
 ```
 
 ```text
-OCI runtime exec failed: exec failed: unable to start container process: exec: "ss": executable file not found in $PATH
-State  Recv-Q Send-Q Local Address:Port  Peer Address:Port
-LISTEN 0      4096      127.0.0.11:44701      0.0.0.0:*
-LISTEN 0      1                  *:8000             *:*
-3.24.3
+C /etc
+C /etc/nginx
+...
+A /run/nginx.pid
+...
+A /tmp/essai.txt
 ```
 
-`docker exec` échoue : le programme n'existe pas dans l'image. `nsenter --net`
-lance le `ss` de l'hôte dans le réseau du conteneur : le port 8000 est bien
-ouvert. La ligne `127.0.0.11` est le serveur DNS que Docker installe dans les
-conteneurs d'un réseau créé par vous. `/proc/<pid>/root` donne de la même façon
-accès aux fichiers du conteneur, ici la version d'Alpine.
+`A` signale un fichier ajouté, `C` un élément modifié par rapport à l'image.
+
+## 📤 5. Sortir un fichier
+
+```bash
+docker cp essai-web:/etc/nginx/nginx.conf .
+ls -l nginx.conf
+```
+
+```text
+-rw-r--r-- 1 ansible ansible 644 Nov 19 20:38 nginx.conf
+```
+
+Le fichier est copié dans votre répertoire courant, sans rien modifier dans le
+conteneur.
 
 ## 🧹 Nettoyage
 
 ```bash
-docker rm -f essai-guichet > /dev/null
-docker network rm essai-arriere
-docker volume rm essai-donnees
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker rm -f essai-web
+docker rmi nginx:1.30-alpine
+rm nginx.conf
 ```
-
-```text
-essai-arriere
-essai-donnees
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset docker-inspecter-un-conteneur
-dsoxlab check docker-inspecter-un-conteneur
-```
-
-```text
-╭─ Résultat : docker-inspecter-un-conteneur ─╮
-│  0 / 100 pts                               │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests           │
-╰────────────────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : obtenir quatre informations d'un conteneur sans
-documentation, sans l'arrêter.
+À vous : un conteneur inconnu tourne. Retrouvez ce qu'il a annoncé, comment on
+l'atteint, et sortez un de ses fichiers, sans l'arrêter.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge docker-inspecter-un-conteneur
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run docker-inspecter-un-conteneur
-dsoxlab challenge docker-inspecter-un-conteneur
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check docker-inspecter-un-conteneur
 ```

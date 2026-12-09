@@ -1,210 +1,152 @@
-# Configure persistent Docker log defaults
+# Configure the Docker daemon
 
-The lesson changes `daemon.json` methodically. This course shows its blind
-spots: what validation catches and lets through, a setting that reloading does
-not apply, containers already created, a merge that erases, and an error
-swallowed in silence.
-
-You work in `~/essai-demon`. The challenge uses `/etc/docker/daemon.json`: this
-course changes it too, after keeping a copy, and puts it back at the end.
+The **daemon** is the program managing containers. Its settings are in `/etc/docker/daemon.json` and apply to the whole machine.
 
 Related page: [Administer the Docker daemon and its contexts](https://www.stephane-robert.info/en/docs/docker/administer-the-docker-daemon-and-its-contexts/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run docker-configurer-le-demon
 ```
 
-You are connected to `docker.lab`, where the engine runs. The first command
-keeps the current configuration. `pose` writes the configuration, `relance`
-restarts the daemon (`reset-failed` prevents systemd from refusing several
-restarts in a row), `cree` shows the logging of a container created now. **Keep
-the same terminal until the cleanup**: the variables only exist in it.
+The lab prepares its objects on `docker.lab`. They belong to the challenge: **do not touch them during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 💾 1. Keep a copy
 
 ```bash
-mkdir -p ~/essai-demon && cd ~/essai-demon
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-sudo test -f /etc/docker/daemon.json && sudo cp -a /etc/docker/daemon.json origine.json
-relance() { sudo systemctl reset-failed docker; sudo systemctl restart docker; local r=$?; sleep 3; return $r; }
-pose() { echo "$1" | sudo tee /etc/docker/daemon.json > /dev/null; }
-cree() { docker create --name "essai-$1" "${@:2}" "$IMAGE" true > /dev/null && docker inspect "essai-$1" --format '{{.HostConfig.LogConfig.Type}} {{json .HostConfig.LogConfig.Config}}'; }
-valide() { echo "$1" > essai.json; sudo dockerd --validate --config-file essai.json 2>&1 | tail -1 | grep -oE "invalid character.*|cannot unmarshal [a-z]+|don't match any.*|configuration OK"; }
+mkdir essai-demon
+cd essai-demon
+```
+
+Everything happens in a practice folder.
+
+```bash
+ls /etc/docker
+sudo cp /etc/docker/daemon.json . 2>/dev/null; ls
 ```
 
 ```text
-29.9.2
+certs.d
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
+Before any change, copy the file if it exists. **If it already has settings, keep them**: add, do not replace.
 
-## 🔎 Exercise 1: what validation catches
+## ✍️ 2. Check a file before installing it
 
-Have six wrong files validated:
+Here is a file with a mistake: the extra comma.
 
 ```bash
-valide '{"log-driver": "json-file",}'
-valide '{"log-opts": {"max-file": 2}}'
-valide '{"log-drivr": "json-file"}'
-valide '{"log-opts": {"max-siz": "10m"}}'
-valide '{"log-opts": {"max-size": "10x"}}'
-valide '{"log-driver": "inconnu"}'
+nano essai.json
+```
+
+```json
+{
+  "log-driver": "json-file",
+}
+```
+
+```bash
+sudo dockerd --validate --config-file essai.json
 ```
 
 ```text
-invalid character '}' looking for beginning of object key string
-cannot unmarshal number
-don't match any configuration option: log-drivr
+unable to configure the Docker daemon with file essai.json: invalid JSON: invalid character '}' looking for beginning of object key string
+```
+
+`--validate` reads the file without touching the daemon.
+
+## 📜 3. Write correct settings
+
+Each log file will be 5 MB at most, four are kept. Values are strings, in quotes.
+
+```bash
+nano essai.json
+```
+
+```json
+{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "5m",
+    "max-file": "4"
+  }
+}
+```
+
+```bash
+sudo dockerd --validate --config-file essai.json
+```
+
+```text
 configuration OK
-configuration OK
-configuration OK
 ```
 
-Validation sees the extra comma, the number without quotes and the unknown key.
-It does not read the content of `log-opts`, nor the driver's name: the last
-three files are declared good. `configuration OK` means "the file can be read",
-not "the setting works".
-
-## 🔄 Exercise 2: a setting that reloading does not apply
-
-Apply a configuration by restarting, change it, then only reload:
+## 🔁 4. Install and restart
 
 ```bash
-pose '{"log-opts": {"max-size": "2m"}, "labels": ["zone=a"]}'
-relance
-docker info --format '{{.Labels}}'; cree un
-pose '{"log-opts": {"max-size": "7m"}, "labels": ["zone=b"]}'
-sudo systemctl reload docker; sleep 2
-docker info --format '{{.Labels}}'; cree deux
+sudo cp essai.json /etc/docker/daemon.json
+sudo systemctl reset-failed docker
+sudo systemctl restart docker
+systemctl is-active docker
 ```
 
 ```text
-[zone=a]
-json-file {"max-size":"2m"}
-[zone=b]
-json-file {"max-size":"2m"}
+active
 ```
 
-Both settings are in the same file. Reloading took the label and left the old
-size: log values need a restart. Check each setting by its effect, never by the
-command's success.
+Log settings are only read at restart. After several restarts in a row systemd refuses to start Docker again: `reset-failed` resets its counter.
 
-## 🧊 Exercise 3: containers already created
-
-Restart to apply the new size, then compare the old container with three new
-ones:
+## 🔎 5. New containers get them
 
 ```bash
-relance
-docker inspect essai-un --format '{{json .HostConfig.LogConfig.Config}}'
-cree trois
-cree quatre --log-opt max-file=3
-cree cinq --log-driver local
+docker run -d --name essai-journal alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 600
+docker inspect essai-journal
 ```
 
 ```text
-{"max-size":"2m"}
-json-file {"max-size":"7m"}
-json-file {"max-file":"3","max-size":"7m"}
-local {}
+                "Type": "json-file",
+                    "max-file": "4",
+                    "max-size": "5m"
 ```
 
-The first one keeps the value of its creation, and the restart changes nothing.
-An option passed at creation is added to the daemon's values. Changing the
-driver discards them all: the `cinq` container has no declared limit.
+An existing container keeps its old settings: it must be recreated.
 
-## 🧨 Exercise 4: a merge that erases
-
-Add a key to an existing configuration, in two ways:
+## 🧹 Clean up
 
 ```bash
-python3 - <<'EOF'
-import json
-avant = {"debug": True, "log-opts": {"labels": "equipe", "max-size": "5m"}}
-print(json.dumps({**avant, "log-opts": {"max-file": "2"}}))
-print(json.dumps({**avant, "log-opts": {**avant["log-opts"], "max-file": "2"}}))
-EOF
+docker rm -f essai-journal
+if [ -f ~/essai-demon/daemon.json ]; then sudo cp ~/essai-demon/daemon.json /etc/docker/; else sudo rm /etc/docker/daemon.json; fi
+sudo systemctl reset-failed docker
+sudo systemctl restart docker
+cd
+rm -rf essai-demon
 ```
 
-```text
-{"debug": true, "log-opts": {"max-file": "2"}}
-{"debug": true, "log-opts": {"labels": "equipe", "max-size": "5m", "max-file": "2"}}
-```
-
-Replacing `log-opts` as a whole loses `labels` and `max-size`, without any
-error. You must merge inside. Always compare the old and the new file before
-restarting.
-
-## 🤐 Exercise 5: an error swallowed in silence
-
-Break the file and reload, then set an impossible size and restart:
-
-```bash
-pose '{"labels":,}'
-sudo systemctl reload docker; echo "reload: $?"; sleep 2
-docker info --format '{{.Labels}}'
-sudo journalctl -u docker -n 20 -o cat --no-pager | grep -o 'Error reloading configuration' | tail -1
-pose '{"log-opts": {"max-size": "10x"}}'
-relance; echo "restart: $?"
-docker run --rm "$IMAGE" true 2>&1 | grep -o "invalid suffix.*"
-```
-
-```text
-reload: 0
-[zone=b]
-Error reloading configuration
-restart: 0
-invalid suffix: 'x'
-```
-
-Reloading returns 0, keeps the old configuration and only writes the error in
-the service's log. The restart succeeds with an impossible size, and the first
-container started is the one that fails. Always finish with a test container.
-
-## 🧹 Cleanup
-
-```bash
-cd ~
-if [ -f ~/essai-demon/origine.json ]; then sudo cp -a ~/essai-demon/origine.json /etc/docker/daemon.json; else sudo rm /etc/docker/daemon.json; fi
-relance
-docker rm -f essai-un essai-deux essai-trois essai-quatre essai-cinq > /dev/null
-rm -rf ~/essai-demon
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-```
-
-```text
-0
-```
-
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
-
-```bash
-exit
-dsoxlab reset docker-configurer-le-demon
-dsoxlab check docker-configurer-le-demon
-```
-
-```text
-╭─ Result: docker-configurer-le-demon ─╮
-│  0 / 100 pts                         │
-│  ░░░░░░░░░░░░░░░░░░░░  0/2 tests     │
-╰──────────────────────────────────────╯
-```
-
-0 out of 2: that is the expected result. The challenge is ready.
+The original settings are back, the practice container and folder are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: bounded logs for every new container, without
-losing a setting.
+Your turn: every new container must have a bounded log, with no option at start.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge docker-configurer-le-demon
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run docker-configurer-le-demon
-dsoxlab challenge docker-configurer-le-demon
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check docker-configurer-le-demon
 ```

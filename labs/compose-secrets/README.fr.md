@@ -1,216 +1,180 @@
-# Donner à chaque service Compose son propre secret, et en remplacer un
+# Donner un secret à un service
 
-La leçon accorde un secret fichier à un service, puis le remplace. Ce cours
-ajoute cinq situations : un nom différent dans le conteneur, un retour à la
-ligne de trop, deux erreurs de déclaration, un secret pris dans
-l'environnement du poste, et une copie qui finit dans une image.
-
-Vous travaillez dans `~/essai-cles`, sur un projet `essai-cles`, avec des
-valeurs de démonstration. Le challenge porte sur `/opt/lab-compose-secret` :
-n'y touchez pas pendant le cours.
+Un mot de passe dans une variable d'environnement se lit facilement. Un **secret** Compose est un fichier que seul le service désigné reçoit.
 
 Page associée : [Injecter les secrets, et connaître leurs limites](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/secrets/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run compose-secrets
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
-barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
-Écrivez un service qui reçoit un secret. **Gardez le même terminal jusqu'au
-nettoyage** : les variables n'existent que dans lui.
+Le lab prépare ses images et le dossier `/opt/lab-compose-secret`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🗝️ 1. Deux versions d'une clé
 
 ```bash
-mkdir -p ~/essai-cles && cd ~/essai-cles
-export COMPOSE_PROGRESS=quiet
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker compose version --short
-cat > compose.yaml <<'EOF'
+mkdir essai-secrets
+cd essai-secrets
+```
+
+Tout se passe dans un dossier d'essai.
+
+```bash
+mkdir coffre
+echo cle-ancienne > coffre/v1.txt
+echo cle-nouvelle > coffre/v2.txt
+```
+
+## 📝 2. Déclarer le secret
+
+En bas, `secrets` dit où est le fichier. Dans le service, `source` choisit le secret et `target` son nom dans `/run/secrets/`.
+
+```bash
+nano compose.yaml
+```
+
+```yaml
 services:
-  caisse:
-    image: ${IMAGE}
-    init: true
+  agent:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
     command: sleep 600
     secrets:
-      - source: cle
-        target: cle_de_caisse
+      - source: jeton
+        target: cle
 secrets:
-  cle:
-    file: ./cle.txt
-EOF
-printf 'valeur-demo\n' > cle.txt
+  jeton:
+    file: ./coffre/v1.txt
 ```
-
-```text
-5.6.1
-```
-
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## 🏷️ Exercice 1 : un autre nom dans le conteneur
-
-Démarrez et cherchez le secret sous ses deux noms :
 
 ```bash
 docker compose up -d
-docker compose exec caisse ls /run/secrets
-docker compose exec caisse cat /run/secrets/cle
+docker compose exec agent cat /run/secrets/cle
 ```
 
 ```text
-cle_de_caisse
-cat: can't open '/run/secrets/cle': No such file or directory
+cle-ancienne
 ```
 
-La forme longue sépare `source`, le nom du bloc du bas, et `target`, le nom du
-fichier que l'application lit. Seul le second existe dans le conteneur.
-
-## ↩️ Exercice 2 : un retour à la ligne de trop
-
-Comptez les octets que le conteneur reçoit, puis comparez deux façons de lire
-la valeur :
+## 🔍 3. Il n'est pas dans les variables
 
 ```bash
-printf 'valeur-demo' | wc -c
-docker compose exec caisse sh -c 'wc -c < /run/secrets/cle_de_caisse'
-docker compose exec caisse sh -c 'printf valeur-demo | cmp - /run/secrets/cle_de_caisse'
-docker compose exec caisse sh -c '[ "$(cat /run/secrets/cle_de_caisse)" = valeur-demo ] && echo egal'
+docker compose exec agent env
 ```
 
 ```text
-11
-12
-cmp: EOF on -
-egal
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+HOSTNAME=556a8ef543cf
+HOME=/root
 ```
 
-Le fichier contient un octet de plus : le retour à la ligne. La substitution
-`$(...)` retire les retours à la ligne de fin, alors que `wc -c` et `cmp`
-lisent tous les octets et le gardent. Un programme qui lit le fichier entier
-le garde aussi, et l'authentification
-échoue avec une valeur qui paraît juste. Écrivez le secret avec `printf`, sans
-`\n`, ou vérifiez que l'application retire ce caractère.
+Aucune trace de la clé.
 
-## 🚫 Exercice 3 : deux erreurs de déclaration
-
-Accordez un secret que personne ne déclare, puis déclarez un fichier absent :
+## ✋ 4. Lecture seule ?
 
 ```bash
-sed 's/source: cle$/source: clef/' compose.yaml > faute.yaml
-docker compose -f faute.yaml config -q 2>&1 | grep -o 'service.*'
-sed 's/cle.txt/rien.txt/' compose.yaml > absent.yaml
-docker compose -f absent.yaml config -q; echo "code: $?"
-docker compose -p essai-absent -f absent.yaml up -d 2>&1 | grep -o 'bind source path does not exist'
-docker compose -p essai-absent -f absent.yaml down
+docker compose exec agent sh -c 'echo autre > /run/secrets/cle'
 ```
 
 ```text
-service "caisse" refers to undefined secret clef: invalid compose project
-code: 0
-bind source path does not exist
+sh: can't create /run/secrets/cle: Read-only file system
 ```
 
-`config` refuse un nom inconnu, mais ne vérifie pas que le fichier existe : il
-rend 0. L'erreur vient au démarrage, et le réseau du projet a déjà été créé.
-D'où le `down`.
+Le fichier est monté en lecture seule.
 
-## 🌍 Exercice 4 : un secret pris dans l'environnement
+## 🔄 5. Changer de clé
 
-Prenez la valeur dans une variable du poste, puis cherchez-la là où elle ne
-devrait pas être :
+On ne modifie pas l'ancien fichier : on désigne le nouveau. L'ancien reste pour revenir en arrière.
 
 ```bash
-sed 's|file: ./cle.txt|environment: CLE_POSTE|' compose.yaml > env.yaml
-docker compose -p essai-env -f env.yaml up -d 2>&1 | grep -o 'environment variable.*'
-export CLE_POSTE=autre-demo
-docker compose -p essai-env -f env.yaml up -d
-docker inspect essai-env-caisse-1 | grep -c autre-demo
-docker export essai-env-caisse-1 | grep -a -c autre-demo
-docker export essai-cles-caisse-1 | grep -a -c valeur-demo
-docker compose -p essai-env -f env.yaml down
-unset CLE_POSTE
+nano compose.yaml
 ```
 
-```text
-environment variable "CLE_POSTE" required by secret "essai-env_cle" is not set
-0
-1
-0
+```yaml
+services:
+  agent:
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    command: sleep 600
+    secrets:
+      - source: jeton
+        target: cle
+secrets:
+  jeton:
+    file: ./coffre/v2.txt
 ```
-
-La valeur est absente de l'inspection, mais présente dans l'export : faute de
-fichier à monter, Compose l'a copiée dans la couche d'écriture du conteneur.
-Avec un fichier, l'export ne contient rien. La source change donc l'endroit où
-la valeur se retrouve sur le disque.
-
-## 📸 Exercice 5 : une copie qui finit dans une image
-
-Faites comme un script de démarrage qui recopie le secret, puis figez le
-conteneur en image :
 
 ```bash
-docker compose exec caisse sh -c 'cat /run/secrets/cle_de_caisse > /tmp/copie'
-docker commit essai-cles-caisse-1 essai-cles:fuite > /dev/null
-docker run --rm essai-cles:fuite cat /tmp/copie
-docker run --rm essai-cles:fuite cat /run/secrets/cle_de_caisse
-docker rmi -f essai-cles:fuite > /dev/null
+docker compose up -d
+docker compose exec agent cat /run/secrets/cle
 ```
 
 ```text
-valeur-demo
+ Container essai-secrets-agent-1 Running
+cle-ancienne
 ```
 
-Le montage n'a pas suivi : le fichier est présent mais vide. La copie, elle,
-est partie dans l'image, lisible par tous ceux qui la reçoivent. Un secret
-monté ne protège pas d'une application qui le recopie.
+Piège : `up -d` ne voit pas qu'on a changé de fichier. Le conteneur tourne toujours (`Running`) avec l'ancienne clé.
+
+```bash
+docker compose up -d --force-recreate
+docker compose exec agent cat /run/secrets/cle
+```
+
+```text
+ Container essai-secrets-agent-1 Recreate
+ Container essai-secrets-agent-1 Recreated
+cle-nouvelle
+```
+
+`--force-recreate` recrée le conteneur, qui lit la nouvelle clé.
+
+## ⚠️ 6. La limite
+
+```bash
+ls -l coffre
+```
+
+```text
+total 8
+-rw-rw-r-- 1 ansible ansible 13 Dec  9 04:32 v1.txt
+-rw-rw-r-- 1 ansible ansible 13 Dec  9 04:32 v2.txt
+```
+
+La clé reste en clair sur la machine. Protégez ce dossier, et ne le mettez jamais dans Git.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker compose -f ~/essai-cles/compose.yaml down
-rm -r ~/essai-cles
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker network ls --format '{{.Name}}' | grep -c '^essai-'
-docker volume ls --format '{{.Name}}' | grep -c '^essai-'
+docker compose down
+cd
+rm -r essai-secrets
 ```
 
-```text
-0
-0
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset compose-secrets
-dsoxlab check compose-secrets
-```
-
-```text
-╭─── Résultat : compose-secrets ────╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/6 tests  │
-╰───────────────────────────────────╯
-```
-
-0 sur 6 : c'est le résultat attendu. Le challenge est prêt.
+La stack et le dossier d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : deux services, une clé chacun sous le même nom, et
-une clé à remplacer sans perdre l'ancienne.
+À vous : deux services, chacun avec sa clé.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge compose-secrets
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run compose-secrets
-dsoxlab challenge compose-secrets
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check compose-secrets
 ```

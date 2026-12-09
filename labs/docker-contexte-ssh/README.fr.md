@@ -1,202 +1,140 @@
-# Administrer une seconde VM avec un contexte Docker SSH
+# Piloter un autre moteur avec un contexte
 
-La leçon crée un contexte SSH et prouve qu'il joint l'autre moteur. Ce cours
-montre comment on se trompe de moteur : un contexte resté actif, une variable
-qui passe devant, un contexte que l'on ne peut pas retirer, une adresse
-acceptée sans être vérifiée, et un contexte que l'on transporte.
-
-Vous travaillez dans `~/essai-contextes`, avec un dossier de configuration
-Docker à part : vos vrais contextes ne sont pas touchés. Le challenge porte sur
-la VM `docker-client.lab` : ne la joignez pas pendant le cours.
+Un **contexte** dit à la commande `docker` à quel moteur parler : celui de la machine, ou un autre à travers SSH.
 
 Page associée : [Administrer le démon et ses contextes](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/daemon-config/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run docker-contexte-ssh
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne. `DOCKER_CONFIG` désigne
-le dossier à part. Deux contextes : l'un mène au moteur local, l'autre à un
-port où rien n'écoute. **Gardez le même terminal jusqu'au nettoyage** : les
-variables n'existent que dans lui.
+Le lab prépare un accès SSH nommé `dsoxlab-ssh-target` vers une seconde machine. Il sert au challenge.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 📋 1. Voir les contextes
 
 ```bash
-mkdir -p ~/essai-contextes && cd ~/essai-contextes
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-mkdir reglages && export DOCKER_CONFIG="$PWD/reglages"
-docker context create essai-local --docker host=unix:///run/docker.sock > /dev/null 2>&1
-docker context create essai-mort --docker host=tcp://127.0.0.1:1 > /dev/null 2>&1
+docker context ls
 ```
 
 ```text
-29.9.2
+NAME        DESCRIPTION                               DOCKER ENDPOINT               ERROR
+default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.sock
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 25
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
+L'étoile marque le contexte utilisé.
 
-## 📌 Exercice 1 : un contexte resté actif
-
-Rendez un contexte actif, puis visez-en un autre pour une seule commande :
+## ➕ 2. En créer un
 
 ```bash
-docker context use essai-mort > /dev/null 2>&1
-docker ps 2>&1 | grep -o 'Cannot connect.*1\.'
-docker --context essai-local version --format '{{.Server.Version}}'
-DOCKER_CONTEXT=essai-local docker context show
+docker context create essai-local --docker host=unix:///run/docker.sock
+docker context create essai-loin --docker host=ssh://essai-inconnu
+docker context ls
+```
+
+```text
+essai-local
+Successfully created context "essai-local"
+essai-loin
+Successfully created context "essai-loin"
+NAME          DESCRIPTION                               DOCKER ENDPOINT               ERROR
+default *     Current DOCKER_HOST based configuration   unix:///var/run/docker.sock
+essai-local                                             unix:///run/docker.sock
+essai-loin                                              ssh://essai-inconnu
+```
+
+`unix://` vise un moteur de la machine, `ssh://nom` un moteur distant. `nom` peut être un alias de `~/.ssh/config`. Créer un contexte ne teste rien.
+
+## 🎯 3. L'utiliser pour une seule commande
+
+```bash
+docker --context essai-local ps
 docker context show
 ```
 
 ```text
-Cannot connect to the Docker daemon at tcp://127.0.0.1:1.
-29.9.2
-essai-local
-essai-mort
-```
-
-`context use` vaut pour tous les terminaux et toutes les sessions suivantes.
-`--context` vaut pour une commande, `DOCKER_CONTEXT` pour un terminal. Avant
-une commande qui supprime, affichez `docker context show`.
-
-## 🎭 Exercice 2 : une variable qui passe devant
-
-Définissez `DOCKER_HOST` pendant que le contexte cassé est actif :
-
-```bash
-DOCKER_HOST=unix:///run/docker.sock docker version --format '{{.Server.Version}}'
-DOCKER_HOST=unix:///run/docker.sock docker context show
-DOCKER_HOST=unix:///run/docker.sock docker context use essai-local 2>&1 | grep -o 'DOCKER_HOST environment variable overrides the active context'
-```
-
-```text
-29.9.2
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
 default
-DOCKER_HOST environment variable overrides the active context
 ```
 
-`DOCKER_HOST` l'emporte sur le contexte actif, sans bruit : la commande marche
-alors que le contexte est cassé, et `context show` affiche `default`. C'est la
-première variable à regarder quand une commande ne vise pas le moteur attendu.
+`--context` ne change pas le contexte sélectionné.
 
-## 🧷 Exercice 3 : un contexte que l'on ne peut pas retirer
-
-Retirez le contexte actif, puis le contexte par défaut :
+## ❌ 4. Un contexte qui ne répond pas
 
 ```bash
-docker context rm essai-local 2>&1 | grep -o 'is in use'
-docker context rm default 2>&1 | grep -o 'cannot be removed'
-docker context use default > /dev/null 2>&1
-docker context rm essai-local
-docker context ls --format '{{.Name}} {{.Current}}'
+docker --context essai-loin ps
 ```
 
 ```text
-is in use
-cannot be removed
+error during connect: Get "http://docker.example.com/v1.56/containers/json": command [ssh -o ConnectTimeout=30 -T -- essai-inconnu docker system dial-stdio] has exited with exit status 255, make sure the URL is valid, and Docker 18.09 or later is installed on the remote host: stderr=ssh: Could not resolve hostname essai-inconnu: Name or service not known
+```
+
+L'erreur vient de SSH : testez d'abord `ssh nom`.
+
+## 🔀 5. Sélectionner, puis revenir
+
+```bash
+docker context use essai-local
+docker context show
+docker context use default
+```
+
+```text
 essai-local
-default true
-essai-mort false
+Current context is now "essai-local"
+essai-local
+default
+Current context is now "default"
 ```
 
-Docker refuse de retirer le contexte actif. Retirer un contexte n'arrête rien
-sur la machine distante et ne révoque aucune clé : il n'efface qu'une adresse
-chez vous.
+`use` change le contexte pour toutes les commandes suivantes. Revenez à `default` ensuite.
 
-## ✍️ Exercice 4 : une adresse acceptée sans être vérifiée
-
-Créez un contexte vers un hôte inconnu, puis un autre avec un protocole absurde
-:
+## 🪪 6. Savoir quel moteur répond
 
 ```bash
-docker context create essai-loin --docker host=ssh://essai-inconnu 2> /dev/null
-docker --context essai-loin ps 2>&1 | grep -oE 'exit status [0-9]+' | head -1
-ssh -o ConnectTimeout=3 -o BatchMode=yes essai-inconnu true 2>&1 | grep -o 'Could not resolve hostname'
-docker context create essai-absurde --docker host=ftp://a 2> /dev/null
-docker context create essai-loin 2>&1 | grep -o 'already exists'
+docker --context essai-local info
 ```
 
 ```text
-essai-loin
-exit status 255
-Could not resolve hostname
-essai-absurde
-already exists
+ Server Version: 29.9.2
+ Name: docker.lab
+ ID: 36d65223-a530-4bd0-9da2-556179fb0080
 ```
 
-La création réussit dans les deux cas : elle n'essaie pas de se connecter.
-L'erreur vient plus tard, et le message de Docker cache celui de `ssh`. Essayez
-toujours `ssh` seul d'abord, avec le même nom : lui dit pourquoi.
-
-## 🧳 Exercice 5 : un contexte que l'on transporte
-
-Exportez un contexte, regardez ce que contient le fichier, puis réimportez-le :
-
-```bash
-docker context export essai-loin loin.ctx
-tar tf loin.ctx
-tar xOf loin.ctx meta.json | grep -o '"Host":"[^"]*"'
-docker context import essai-copie loin.ctx 2> /dev/null
-docker context inspect essai-copie --format '{{.Endpoints.docker.Host}}'
-```
-
-```text
-Written file "loin.ctx"
-meta.json
-tls
-"Host":"ssh://essai-inconnu"
-essai-copie
-ssh://essai-inconnu
-```
-
-Pour un contexte SSH, le fichier ne porte qu'une adresse : ni clé, ni mot de
-passe, ni réglage de `~/.ssh/config`. Chez un collègue, l'alias doit donc
-exister aussi. Pour un contexte en TLS, en revanche, l'export contient les clés
-: il se protège comme elles.
+`Name` est le nom de la machine qui répond : la preuve que vous parlez au bon moteur.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-unset DOCKER_CONFIG
-rm -rf ~/essai-contextes
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker context rm essai-local essai-loin
+docker context show
 ```
 
-```text
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset docker-contexte-ssh
-dsoxlab check docker-contexte-ssh
-```
-
-```text
-╭─ Résultat : docker-contexte-ssh ──╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/2 tests  │
-╰───────────────────────────────────╯
-```
-
-0 sur 2 : c'est le résultat attendu. Le challenge est prêt.
+Les contextes d'essai ont disparu et `default` est sélectionné.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : un second moteur à joindre, et un premier qui doit
-rester celui par défaut.
+À vous : piloter le moteur de la seconde machine sans changer de contexte courant.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge docker-contexte-ssh
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run docker-contexte-ssh
-dsoxlab challenge docker-contexte-ssh
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check docker-contexte-ssh
 ```

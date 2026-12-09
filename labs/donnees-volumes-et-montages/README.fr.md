@@ -1,201 +1,182 @@
-# Où les données survivent : les trois types de montage
+# Garder les données quand le conteneur disparaît
 
-La leçon présente le volume nommé, le bind mount, le tmpfs et la lecture seule.
-Ce cours ajoute cinq situations : un fichier monté que l'on remplace, un tmpfs
-plein, un montage sous un autre, un volume que l'on ne peut pas supprimer, et
-la sauvegarde d'un volume.
-
-Vous travaillez dans `~/essai-montages`, sur des conteneurs et des volumes
-`essai-*`. Le challenge porte sur `archive` et `coffre-donnees` : n'y touchez
-pas pendant le cours.
+Ce qu'un conteneur écrit chez lui disparaît avec lui. Vous allez le constater, puis ranger les données ailleurs, sur des objets d'essai.
 
 Page associée : [Volumes Docker : conserver ses données et monter des fichiers](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/volumes/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run donnees-volumes-et-montages
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne, et l'image d'Alpine est
-sur la machine. **Gardez le même terminal jusqu'au nettoyage** : les variables
-n'existent que dans lui.
+Le lab prépare le conteneur `archive` et le volume `coffre-donnees`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 💨 1. Les données partent avec le conteneur
 
 ```bash
-mkdir -p ~/essai-montages && cd ~/essai-montages
-IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker version --format '{{.Server.Version}}'
+docker run -d --name essai-notes alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 3600
+docker exec essai-notes sh -c 'echo bonjour > /tmp/note.txt'
+docker exec essai-notes cat /tmp/note.txt
 ```
 
 ```text
-29.9.2
+3ba15cc2117e...
+bonjour
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## 📝 Exercice 1 : un fichier monté que l'on remplace
-
-Montez un seul fichier, ajoutez-y une ligne, puis remplacez-le comme le font
-beaucoup d'éditeurs :
-
 ```bash
-echo 'port=8080' > reglages.conf
-docker run -d --name essai-fichier --mount type=bind,source="$PWD/reglages.conf",target=/reglages.conf "$IMAGE" sleep 600 > /dev/null
-echo 'mode=test' >> reglages.conf
-docker exec essai-fichier cat /reglages.conf
-echo 'port=9090' > nouveau.conf
-mv nouveau.conf reglages.conf
-cat reglages.conf
-docker exec essai-fichier head -1 /reglages.conf
+docker rm -f essai-notes
+docker run -d --name essai-notes alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 3600
+docker exec essai-notes cat /tmp/note.txt
 ```
 
 ```text
-port=8080
-mode=test
-port=9090
-port=8080
+essai-notes
+131c344f6f6e...
+cat: can't open '/tmp/note.txt': No such file or directory
 ```
 
-L'ajout est visible, le remplacement ne l'est pas. Docker a monté le fichier
-lui-même, et non son nom : après `mv`, le nom désigne un autre fichier, et le
-conteneur garde l'ancien. Montez le répertoire quand un fichier peut être
-remplacé.
+Même nom, mais c'est un autre conteneur : le fichier n'existe plus.
 
-## 🧯 Exercice 2 : un tmpfs plein
-
-Donnez 4 Mo à un espace en mémoire et écrivez-y 6 Mo :
+## 📤 2. Sortir un fichier avant de supprimer
 
 ```bash
-docker run -d --name essai-plein --mount type=tmpfs,target=/travail,tmpfs-size=4m "$IMAGE" sleep 600 > /dev/null
-docker exec essai-plein dd if=/dev/zero of=/travail/bloc bs=1M count=6 2>&1 | grep dd:
-docker exec essai-plein df -h /travail
-docker container inspect essai-plein --format '{{.State.Status}}'
+docker exec essai-notes sh -c 'echo important > /tmp/note.txt'
+docker cp essai-notes:/tmp/note.txt ./note.txt
+cat note.txt
 ```
 
 ```text
-dd: error writing '/travail/bloc': No space left on device
+important
+```
+
+`docker cp` copie un fichier du conteneur vers la machine, ou dans l'autre sens. Faites-le **avant** de supprimer.
+
+## 📦 3. Un volume nommé
+
+```bash
+docker volume create essai-coffre
+docker rm -f essai-notes
+docker run -d --name essai-notes -v essai-coffre:/donnees alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 3600
+docker cp note.txt essai-notes:/donnees/note.txt
+```
+
+```text
+essai-coffre
+essai-notes
+ffec5a279bb3...
+```
+
+`-v essai-coffre:/donnees` branche le volume sur le dossier `/donnees` du conteneur.
+
+```bash
+docker rm -f essai-notes
+docker run --rm -v essai-coffre:/donnees alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a cat /donnees/note.txt
+```
+
+```text
+essai-notes
+important
+```
+
+Le conteneur a disparu, le fichier est toujours dans le volume. Un second conteneur, créé juste pour lire, le prouve.
+
+## 🔗 4. Montrer un dossier de la machine
+
+```bash
+mkdir essai-config
+echo 'langue=fr' > essai-config/app.conf
+docker run --rm -v "$PWD/essai-config:/etc/essai:ro" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a cat /etc/essai/app.conf
+```
+
+```text
+langue=fr
+```
+
+Avec un chemin à gauche, c'est un **bind mount** : le conteneur voit le dossier de la machine. `$PWD` est le dossier où vous êtes.
+
+```bash
+docker run --rm -v "$PWD/essai-config:/etc/essai:ro" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a touch /etc/essai/autre
+```
+
+```text
+touch: /etc/essai/autre: Read-only file system
+```
+
+`:ro` (*read only*) interdit au conteneur d'y écrire.
+
+## ⚡ 5. Un dossier en mémoire
+
+```bash
+docker run --rm --tmpfs /cache alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sh -c 'echo x > /cache/essai && df -h /cache'
+```
+
+```text
 Filesystem                Size      Used Available Use% Mounted on
-tmpfs                     4.0M      4.0M         0 100% /travail
-running
+tmpfs                     4.9G      4.0K      4.9G   0% /cache
 ```
 
-`No space left on device` ne parle pas du disque de l'hôte, mais des 4 Mo du
-tmpfs. Le conteneur continue de tourner, et l'espace reste plein tant que
-personne ne supprime le fichier. Sans `tmpfs-size`, un tmpfs peut prendre
-jusqu'à la moitié de la mémoire de l'hôte.
+`--tmpfs` crée un dossier en mémoire vive. Il s'efface à l'arrêt : à réserver aux fichiers temporaires.
 
-## 🪆 Exercice 3 : un montage sous un autre
-
-Donnez un cache en mémoire à l'intérieur d'un répertoire en lecture seule, avec
-puis sans le point de montage :
+## 🪪 6. Lire les montages d'un conteneur
 
 ```bash
-mkdir -p modeles
-docker run --rm -v "$PWD/modeles:/modeles:ro" --tmpfs /modeles/cache "$IMAGE" true 2>&1 | grep -oE 'read-only file system' | head -1
-mkdir modeles/cache
-docker run --rm -v "$PWD/modeles:/modeles:ro" --tmpfs /modeles/cache "$IMAGE" sh -c 'echo ok > /modeles/cache/a && cat /modeles/cache/a; echo non > /modeles/b'
+docker run -d --name essai-notes -v essai-coffre:/donnees -v "$PWD/essai-config:/etc/essai:ro" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 3600
+docker inspect essai-notes
 ```
 
 ```text
-read-only file system
-ok
-sh: can't create /modeles/b: Read-only file system
+        "Name": "/essai-notes",
+                "Type": "json-file",
+                "Name": "no",
+                    "Name": "overlayfs"
+        "Mounts": [
+                "Type": "volume",
+                "Name": "essai-coffre",
+                "Source": "/var/lib/docker/volumes/essai-coffre/_data",
+                "Destination": "/donnees",
+                "RW": true,
+                "Type": "bind",
+                "Source": "/home/ansible/essai-config",
+                "Destination": "/etc/essai",
+                "RW": false,
 ```
 
-Docker doit créer `/modeles/cache` pour y monter quelque chose, et `/modeles` est en
-lecture seule : le conteneur ne démarre pas. Quand le répertoire existe déjà
-dans la source, les deux montages cohabitent, et chacun garde son mode.
-
-## 🔐 Exercice 4 : un volume que l'on ne peut pas supprimer
-
-Arrêtez un conteneur qui utilise un volume, puis essayez de supprimer le volume
-:
-
-```bash
-docker run -d --name essai-tenant -v essai-carnet:/donnees "$IMAGE" sleep 600 > /dev/null
-docker stop --timeout 1 essai-tenant > /dev/null
-docker volume rm essai-carnet 2>&1 | grep -o 'volume is in use'
-docker ps --filter volume=essai-carnet --format '{{.Names}}' | wc -l
-docker ps -a --filter volume=essai-carnet --format '{{.Names}} {{.Status}}' | cut -d' ' -f1,2
-```
-
-```text
-volume is in use
-0
-essai-tenant Exited
-```
-
-Un conteneur arrêté tient encore son volume, et `docker ps` sans `-a` ne le
-montre pas. Le refus protège la donnée : cherchez qui la tient avant de
-supprimer quoi que ce soit.
-
-## 💾 Exercice 5 : sauvegarder un volume et le restaurer
-
-Archivez un volume par un conteneur jetable qui le monte en lecture seule, puis
-restaurez l'archive dans un volume neuf :
-
-```bash
-docker run --rm -v essai-carnet:/d "$IMAGE" sh -c 'echo ligne-1 > /d/carnet.txt; chown 4242 /d/carnet.txt'
-docker run --rm -v essai-carnet:/d:ro -v "$PWD:/sauvegarde" "$IMAGE" tar -czf /sauvegarde/carnet.tgz -C /d .
-docker run --rm -v essai-copie:/d -v "$PWD:/sauvegarde:ro" "$IMAGE" tar -xzf /sauvegarde/carnet.tgz -C /d
-docker run --rm -v essai-copie:/d:ro "$IMAGE" sh -c 'cat /d/carnet.txt; stat -c %u /d/carnet.txt'
-```
-
-```text
-ligne-1
-4242
-```
-
-Le contenu et le propriétaire sont revenus. Le montage `:ro` garantit que la
-sauvegarde ne modifie rien. Cette méthode copie des fichiers : pour une base de
-données en marche, employez son propre outil de sauvegarde.
+La partie `Mounts` de la fiche dit, pour chaque montage, son type, sa source, sa destination et s'il est en écriture (`RW`).
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker rm -f essai-fichier essai-plein essai-tenant > /dev/null
-docker volume rm essai-carnet essai-copie
-sudo rm -r ~/essai-montages
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker volume ls --format '{{.Name}}' | grep -c '^essai-'
+docker rm -f essai-notes
+docker volume rm essai-coffre
+rm -r essai-config note.txt
 ```
 
-```text
-essai-carnet
-essai-copie
-0
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset donnees-volumes-et-montages
-dsoxlab check donnees-volumes-et-montages
-```
-
-```text
-╭─ Résultat : donnees-volumes-et-montages ─╮
-│  0 / 100 pts                             │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests         │
-╰──────────────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
+Le conteneur, le volume et les fichiers d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : sortir une donnée unique d'un conteneur avant de le
-recréer avec les trois montages.
+À vous : un service garde son historique au mauvais endroit. Sauvez-le avant tout.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge donnees-volumes-et-montages
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run donnees-volumes-et-montages
-dsoxlab challenge donnees-volumes-et-montages
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check donnees-volumes-et-montages
 ```

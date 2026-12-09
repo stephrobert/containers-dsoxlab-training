@@ -1,235 +1,148 @@
-# Isoler deux services derrière un guichet avec les réseaux Compose
+# Séparer les services avec des réseaux
 
-La leçon répartit les services sur plusieurs réseaux et teste chaque chemin. Ce
-cours ajoute cinq situations : un nom valable d'un seul côté, un raccordement à
-chaud qui ne dure pas, deux fautes de déclaration, un réseau partagé entre deux
-projets, et un réseau que `down` ne retire pas.
-
-Vous travaillez dans `~/essai-cotes`, sur les projets `essai-cotes` et
-`essai-voisin`. Le challenge porte sur le projet `dsoxlab-isolation-reseau` :
-n'y touchez pas pendant le cours.
+Deux conteneurs ne se parlent que s'ils partagent un réseau. On s'en sert pour n'ouvrir que les chemins utiles.
 
 Page associée : [Organiser les réseaux d'une stack](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/reseaux/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run compose-isolation-reseau
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
-barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
-Écrivez trois services, puis une fonction qui dit si l'un joint l'autre.
-**Gardez le même terminal jusqu'au nettoyage** : les variables n'existent que
-dans lui.
+Le lab prépare ses images et le dossier `/opt/lab-compose-net`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🗺️ 1. Un service au milieu, deux de côté
 
 ```bash
-mkdir -p ~/essai-cotes && cd ~/essai-cotes
-export COMPOSE_PROGRESS=quiet
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker compose version --short
-cat > compose.yaml <<'EOF'
-x-base: &base
-  image: ${IMAGE}
-  init: true
-  command: sleep 600
+mkdir essai-reseaux
+cd essai-reseaux
+```
+
+Tout se passe dans un dossier d'essai.
+
+`accueil` est sur trois réseaux. `caisse` et `depot` n'en ont qu'un chacun. `internal: true` fait un réseau sans sortie vers l'extérieur.
+
+```bash
+nano compose.yaml
+```
+
+```yaml
 services:
-  pont:
-    <<: *base
-    networks:
-      rive-a:
-        aliases:
-          - passage
-      rive-b:
-  gauche:
-    <<: *base
-    networks:
-      - rive-a
-  droite:
-    <<: *base
-    networks:
-      - rive-b
+  accueil:
+    image: nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+    ports:
+      - "127.0.0.1:8096:80"
+    networks: [devant, cote-caisse, cote-depot]
+  caisse:
+    image: nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+    networks: [cote-caisse]
+  depot:
+    image: nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb
+    networks: [cote-depot]
 networks:
-  rive-a:
-  rive-b:
-EOF
-joint() { docker compose exec "$1" ping -c1 -W2 "$2" > /dev/null 2>&1 && echo "$1 joint $2" || echo "$1 ne joint pas $2"; }
+  devant:
+  cote-caisse:
+    internal: true
+  cote-depot:
+    internal: true
+```
+
+```bash
 docker compose up -d
 ```
 
-```text
-5.6.1
-```
-
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## 🏷️ Exercice 1 : un nom valable d'un seul côté
-
-Le service `pont` porte un second nom, `passage`, sur `rive-a` seulement :
+## ✅ 2. L'accueil joint les deux
 
 ```bash
-joint gauche passage
-joint droite passage
-joint droite pont
+docker compose exec accueil curl -sS -m 3 http://caisse
 ```
 
 ```text
-gauche joint passage
-droite ne joint pas passage
-droite joint pont
+<title>Welcome to nginx!</title>
 ```
-
-Un alias appartient au réseau où il est déclaré, pas au service. `droite`
-connaît `pont` sous son nom de service, et ne connaît pas `passage`.
-
-## 🔌 Exercice 2 : un raccordement à chaud
-
-Raccordez `gauche` à `rive-b` à la main, puis recréez-le :
 
 ```bash
-joint gauche droite
-docker network connect essai-cotes_rive-b essai-cotes-gauche-1
-joint gauche droite
-docker compose up -d --force-recreate gauche
-joint gauche droite
+docker compose exec accueil curl -sS -m 3 http://depot
 ```
 
 ```text
-gauche ne joint pas droite
-gauche joint droite
-gauche ne joint pas droite
+<title>Welcome to nginx!</title>
 ```
 
-Le raccordement manuel marche tout de suite, et disparaît à la recréation :
-seul le fichier fait foi. Une isolation, ou un chemin, que le fichier ne décrit
-pas ne tient pas.
+`-m 3` abandonne après trois secondes.
 
-## 🚫 Exercice 3 : deux fautes de déclaration
-
-Faites valider un réseau non déclaré, puis un service en
-`network_mode: none` qui déclare aussi des réseaux :
+## 🚫 3. Les deux côtés ne se voient pas
 
 ```bash
-sed '/  gauche:/,/  droite:/s/- rive-a/- rive-z/' compose.yaml > faute.yaml
-docker compose -f faute.yaml config -q 2>&1 | grep -o 'service.*'
-sed '/  gauche:/a\    network_mode: none' compose.yaml > mode.yaml
-docker compose -f mode.yaml config -q 2>&1 | grep -o 'service.*'
+docker compose exec caisse curl -sS -m 3 http://depot
 ```
 
 ```text
-service "gauche" refers to undefined network rive-z: invalid compose project
-service gauche declares mutually exclusive `network_mode` and `networks`: invalid compose project
+curl: (6) Could not resolve host: depot
 ```
 
-Compose refuse les deux avant de créer quoi que ce soit. Un nom de réseau doit
-figurer dans le bloc `networks:` du bas, et `network_mode` s'emploie à la place
-de `networks:`, jamais avec lui.
+Le nom `depot` n'existe même pas pour `caisse`.
 
-## 🤝 Exercice 4 : un réseau partagé entre deux projets
-
-Un second projet se raccorde à un réseau qu'il ne crée pas :
+## 🌍 4. Pas de sortie depuis un réseau interne
 
 ```bash
-cat > voisin.yaml <<'EOF'
-services:
-  visiteur:
-    image: ${IMAGE}
-    init: true
-    command: sleep 600
-    networks:
-      - commun
-networks:
-  commun:
-    external: true
-    name: ${RESEAU}
-EOF
-RESEAU=essai-absent docker compose -p essai-voisin -f voisin.yaml up -d 2>&1 | grep -o 'network essai-absent.*'
-export RESEAU=essai-cotes_rive-b
-docker compose -p essai-voisin -f voisin.yaml up -d
-docker compose -p essai-voisin -f voisin.yaml exec visiteur ping -c1 -W2 droite | grep -o '1 packets received'
+docker compose exec caisse curl -sS -m 3 http://1.1.1.1
 ```
 
 ```text
-network essai-absent declared as external, but could not be found
-1 packets received
+curl: (7) Failed to connect to 1.1.1.1 port 80 after 0 ms: Could not connect to server
 ```
 
-`external: true` dit à Compose que le réseau existe déjà : il ne le crée pas et
-ne le supprimera pas. Absent, c'est une erreur. Présent, il fait entrer
-`visiteur` dans `rive-b`, où il joint `droite`. Vérifiez donc aussi qui, hors
-de votre fichier, est raccordé à vos réseaux.
+`caisse` ne joint pas Internet.
 
-## 🧷 Exercice 5 : un réseau que `down` ne retire pas
-
-Arrêtez le premier projet alors que le second occupe encore son réseau :
+## 🔌 5. Le port publié
 
 ```bash
-docker compose down
-docker network ls --format '{{.Name}}' | grep essai-cotes
-docker network inspect essai-cotes_rive-b --format '{{range .Containers}}{{.Name}} {{end}}'
-docker compose -p essai-voisin -f voisin.yaml down
-docker compose down
-docker network ls --format '{{.Name}}' | grep -c essai-cotes
+docker compose ps
 ```
 
 ```text
-essai-cotes_rive-b
-essai-voisin-visiteur-1
-0
+NAME                      IMAGE                                                                                  COMMAND                  SERVICE   CREATED        STATUS                  PORTS
+essai-reseaux-accueil-1   nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb   "/docker-entrypoint.…"   accueil   1 second ago   Up Less than a second   127.0.0.1:8096->80/tcp
+essai-reseaux-caisse-1    nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb   "/docker-entrypoint.…"   caisse    1 second ago   Up Less than a second   80/tcp
+essai-reseaux-depot-1     nginx:1.30.5@sha256:9bf97bd7714f5e24c1ccd545ecb9eb5435cb6d109c97cebb15e7e455e0239edb   "/docker-entrypoint.…"   depot     1 second ago   Up Less than a second   80/tcp
 ```
 
-Docker ne supprime pas un réseau occupé. `docker network inspect` donne
-l'occupant. Une fois celui-ci parti, un second `down` retire le réseau.
+Seul `accueil` a une adresse `127.0.0.1:8096`. Il lui faut un réseau non interne (`devant`) pour que le port soit publié.
 
 ## 🧹 Nettoyage
 
-Les deux `down` sont sans effet si l'exercice 5 les a déjà faits :
-
 ```bash
-cd ~/essai-cotes
-docker compose -p essai-voisin -f voisin.yaml down
 docker compose down
-cd ~
-rm -r ~/essai-cotes
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker network ls --format '{{.Name}}' | grep -c '^essai-'
-docker volume ls --format '{{.Name}}' | grep -c '^essai-'
+cd
+rm -r essai-reseaux
 ```
 
-```text
-0
-0
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset compose-isolation-reseau
-dsoxlab check compose-isolation-reseau
-```
-
-```text
-╭─ Résultat : compose-isolation-reseau ─╮
-│  0 / 100 pts                          │
-│  ░░░░░░░░░░░░░░░░░░░░  0/6 tests      │
-╰───────────────────────────────────────╯
-```
-
-0 sur 6 : c'est le résultat attendu. Le challenge est prêt.
+La stack et le dossier d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : un guichet, deux services qui ne doivent pas se
-joindre, et aucune sortie pour eux.
+À vous : trois services, dont deux ne doivent jamais se parler.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge compose-isolation-reseau
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run compose-isolation-reseau
-dsoxlab challenge compose-isolation-reseau
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check compose-isolation-reseau
 ```

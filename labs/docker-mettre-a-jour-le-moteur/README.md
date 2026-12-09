@@ -1,198 +1,175 @@
-# Move the engine up without the gateway noticing
+# Upgrade Docker without stopping containers
 
-The lesson backs up, enables `live-restore` and upgrades. This course prepares
-the upgrade without changing anything: reading a version, comparing it,
-simulating, knowing whether a container was restarted, and recognising who runs
-it.
-
-You install nothing: all the commands on packages are reads or simulations. The
-challenge uses `passerelle-sms` and its volume: do not touch them.
+Upgrading the engine restarts the daemon. With **live-restore**, containers keep running meanwhile.
 
 Related page: [Upgrade Docker Engine and back up its configuration](https://www.stephane-robert.info/en/docs/docker/upgrade-docker-engine-without-stopping-containers/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run docker-mettre-a-jour-le-moteur
 ```
 
-You are connected to `docker.lab`, where the engine runs. Its version is the
-lab's starting one. **Keep the same terminal until the cleanup**: the variables
-only exist in it.
+The lab prepares an older engine and a running service. They belong to the challenge: **do not touch them during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 🔭 1. See the versions
 
 ```bash
-mkdir -p ~/essai-montee && cd ~/essai-montee
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
+docker version
 ```
 
 ```text
-29.8.2
+Client: Docker Engine - Community
+ Version:           29.9.2
+Server: Docker Engine - Community
+  Version:          29.9.2
+  Version:          v2.4.2
+  Version:          1.5.2
+  Version:          0.19.0
 ```
 
-The outputs of this course come from a Docker 29.8.2, the lab's starting version, on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
-
-## 🔢 Exercise 1: reading a version
-
-Ask for the installed version, the one the repository offers, and the
-components:
-
 ```bash
-apt-cache policy docker-ce | sed -n '2,3p'
-apt-cache madison docker-ce | awk '{print $3}' | grep -c '^5:29\.'
-dpkg -S /usr/bin/docker /usr/bin/dockerd /usr/bin/containerd
-docker version --format 'client {{.Client.Version}}, serveur {{.Server.Version}}'
+apt-cache madison docker-ce | head -n 3
 ```
 
 ```text
-  Installed: 5:29.8.2-1~debian.13~trixie
-  Candidate: 5:29.10.1-1~debian.13~trixie
-39
-docker-ce-cli: /usr/bin/docker
-docker-ce: /usr/bin/dockerd
-containerd.io: /usr/bin/containerd
-client 29.8.2, serveur 29.8.2
+ docker-ce | 5:29.10.1-1~debian.13~trixie | https://download.docker.com/linux/debian trixie/stable amd64 Packages
+ docker-ce | 5:29.10.0-1~debian.13~trixie | https://download.docker.com/linux/debian trixie/stable amd64 Packages
+ docker-ce | 5:29.9.3-1~debian.13~trixie | https://download.docker.com/linux/debian trixie/stable amd64 Packages
 ```
 
-Installing without naming a version takes the candidate, hence the most recent.
-The client, the daemon and containerd come from three different packages:
-upgrading one does not upgrade the others. The `5:` prefix and the suffix are
-part of the version to write.
+The second column is the exact version name `apt` expects. Newest first: not necessarily the one you want.
 
-## ⚖️ Exercise 2: comparing two versions
-
-Look for the most recent of two versions, in three ways:
+## 📌 2. Hold the packages
 
 ```bash
-printf '29.9.2\n29.10.0\n' | sort | tail -1
-printf '29.9.2\n29.10.0\n' | sort -V | tail -1
-dpkg --compare-versions 29.9.2 lt 29.10.0 && echo '29.9.2 est plus ancienne'
-dpkg --compare-versions 5:29.9.2-1 gt 29.10.0-1 && echo 'et pourtant 5:29.9.2-1 gagne'
+sudo apt-mark hold curl
+apt-mark showhold
+sudo apt-mark unhold curl
 ```
 
 ```text
-29.9.2
-29.10.0
-29.9.2 est plus ancienne
-et pourtant 5:29.9.2-1 gagne
+curl set on hold.
+containerd.io
+curl
+docker-buildx-plugin
+docker-ce
+docker-ce-cli
+docker-ce-rootless-extras
+docker-compose-plugin
+Canceled hold on curl.
 ```
 
-A text sort gets it wrong, `sort -V` does not. The last result surprises: the
-number before the colon, the epoch, comes before everything else. Always
-compare complete versions, as the package carries them.
+`hold` prevents a package upgrade, `unhold` lifts it. We practise on `curl` to leave the Docker packages alone.
 
-## 🧪 Exercise 3: simulating
-
-Ask `apt-get` what it would do, for a version that exists and one that does
-not:
+## 🧪 3. Simulate before acting
 
 ```bash
-CIBLE=$(apt-cache madison docker-ce | awk 'NR==1{print $3}')
-apt-get -s install "docker-ce=$CIBLE" 2>&1 | grep -E 'held packages will be changed|upgraded'
-apt-get -s install docker-ce=1.2.3 2>&1 | grep -o "Version '1.2.3' for 'docker-ce' was not found"
-apt-mark showhold | wc -l
-docker version --format '{{.Server.Version}}'
+apt-get -s install docker-ce
 ```
 
 ```text
 The following held packages will be changed:
 The following packages will be upgraded:
 1 upgraded, 0 newly installed, 0 to remove and 5 not upgraded.
-Version '1.2.3' for 'docker-ce' was not found
-6
-29.8.2
+Inst docker-ce [5:29.9.2-1~debian.13~trixie] (5:29.10.1-1~debian.13~trixie Docker CE:trixie [amd64])
 ```
 
-`-s` installs nothing, and does not require being root. The simulation already
-announces that held packages would change: this is the moment to find out.
-Count the held packages before, to find the same number after.
+`-s` simulates: nothing is installed. A held package is reported. For a precise version write `docker-ce=EXACT_NAME`, same for `docker-ce-cli`, after `unhold`.
 
-## 🕰️ Exercise 4: knowing whether a container was restarted
-
-Restart a container by hand, then kill its process, and read three fields
-again:
+## 💾 4. Back up the configuration
 
 ```bash
-docker run -d --init --restart unless-stopped --name essai-temoin "$IMAGE" sleep 600 > /dev/null
-lit() { docker inspect essai-temoin --format '{{.State.Pid}} {{.State.StartedAt}} {{.RestartCount}}'; }
-A=$(lit); docker restart --timeout 1 essai-temoin > /dev/null; B=$(lit)
-sudo kill -9 "$(docker inspect essai-temoin --format '{{.State.Pid}}')"; sleep 2; C=$(lit)
-echo "compteurs : ${A##* } ${B##* } ${C##* }"
-[ "${A%% *}" = "${B%% *}" ] && echo 'meme processus' || echo 'processus change apres restart'
+mkdir essai-demon
+cd essai-demon
+```
+
+Everything happens in a practice folder.
+
+```bash
+sudo cp /etc/docker/daemon.json . 2>/dev/null; ls
+```
+
+## 🛟 5. Enable live-restore
+
+If your `daemon.json` already has settings, **add** the line without removing the others.
+
+```bash
+nano essai.json
+```
+
+```json
+{
+  "live-restore": true
+}
+```
+
+```bash
+sudo cp essai.json /etc/docker/daemon.json
+sudo systemctl reload docker
+sleep 2
+docker info
 ```
 
 ```text
-compteurs : 0 0 1
-processus change apres restart
+ Live Restore Enabled: true
 ```
 
-A `docker restart` does not count in `RestartCount`: only a restart by the
-policy does. A counter at zero therefore proves nothing. Note the PID and the
-start time before the intervention, and compare them after.
+`reload` reads this setting without restarting.
 
-## 🧬 Exercise 5: recognising who runs it
-
-Go up from the container's process to its parent:
+## 💓 6. Prove the container survives
 
 ```bash
-PERE=$(ps -o ppid= -p "$(docker inspect essai-temoin --format '{{.State.Pid}}')" | tr -d ' ')
-ps -o comm= -p "$PERE"
-ps -o ppid= -p "$PERE" | tr -d ' '
-docker info --format 'live-restore={{.LiveRestoreEnabled}}'
+docker run -d --name essai-temoin alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 600
+sleep 5
+sudo systemctl reset-failed docker
+sudo systemctl restart docker
+sleep 3
+docker ps --filter name=essai-temoin
 ```
 
 ```text
-containerd-shim
-1
-live-restore=false
+2c9c57cd2ce1...
+CONTAINER ID   IMAGE           COMMAND       CREATED         STATUS         PORTS     NAMES
+2c9c57cd2ce1   alpine:3.24.3   "sleep 600"   9 seconds ago   Up 9 seconds             essai-temoin
 ```
 
-The parent is `containerd-shim`, itself attached to process 1: the Docker
-daemon is not in the chain. This is why a container **can** survive its stop.
-If it still dies, it is because the daemon stops it on purpose, which
-`live-restore` changes.
+`STATUS` still counts from the first start: the container was never stopped.
 
-## 🧹 Cleanup
+## 🧹 Clean up
 
 ```bash
-cd ~
-docker rm -f essai-temoin > /dev/null
-rm -rf ~/essai-montee
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker rm -f essai-temoin
+if [ -f daemon.json ]; then sudo cp daemon.json /etc/docker/; else sudo rm /etc/docker/daemon.json; fi
+sudo systemctl reload docker
+cd
+rm -rf essai-demon
 ```
 
-```text
-0
-```
-
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
-
-```bash
-exit
-dsoxlab reset docker-mettre-a-jour-le-moteur
-dsoxlab check docker-mettre-a-jour-le-moteur
-```
-
-```text
-╭─ Result: docker-mettre-a-jour-le-moteur ─╮
-│  0 / 100 pts                             │
-│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests         │
-╰──────────────────────────────────────────╯
-```
-
-0 out of 5: that is the expected result. The challenge is ready.
+The original configuration is back, the practice container and folder are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: an exact version to reach, and a gateway that
-must feel nothing.
+Your turn: move the engine to a precise version without stopping the service.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge docker-mettre-a-jour-le-moteur
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run docker-mettre-a-jour-le-moteur
-dsoxlab challenge docker-mettre-a-jour-le-moteur
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check docker-mettre-a-jour-le-moteur
 ```

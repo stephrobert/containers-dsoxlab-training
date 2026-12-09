@@ -1,196 +1,146 @@
-# Trois accès refusés, trois causes
+# Trois refus d'accès différents
 
-La leçon sépare trois causes : le montage, les droits et le mode du fichier. Ce
-cours vous fait rencontrer cinq refus qui leur ressemblent, et que ces trois
-vérifications n'expliquent pas.
-
-Vous travaillez dans `~/essai-refus`, sur des conteneurs `essai-*`. Le
-challenge porte sur `perm-a`, `perm-b`, `perm-c` et `temoin-sans-bit` : n'y
-touchez pas pendant le cours.
+« Problème de droits » recouvre plusieurs causes. Le message exact les distingue.
 
 Page associée : [Droits sur un volume Docker : trois causes courantes d'un accès refusé](https://www.stephane-robert.info/docs/conteneurs/moteurs-conteneurs/docker/droits-sur-un-volume/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run troubleshoot-permission-refusee
 ```
 
-Vous êtes connecté à `docker.lab`, où le moteur tourne, et l'image d'Alpine est
-sur la machine. **Gardez le même terminal jusqu'au nettoyage** : les variables
-n'existent que dans lui.
+Le lab prépare les conteneurs `perm-a`, `perm-b`, `perm-c` et un témoin. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 🚧 1. Le montage en lecture seule
 
 ```bash
-mkdir -p ~/essai-refus && cd ~/essai-refus
-IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker version --format '{{.Server.Version}}'
+mkdir essai-partage
+docker run --rm -v "$PWD/essai-partage:/ref:ro" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a touch /ref/f
 ```
 
 ```text
-29.9.2
+touch: /ref/f: Read-only file system
 ```
 
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
+`Read-only file system` : c'est le montage qui refuse. Aucun `chmod` n'y changera rien.
 
-## 🚪 Exercice 1 : un répertoire parent fermé
-
-Le fichier est lisible par tous, et il est refusé :
+## 👤 2. Les droits du dossier
 
 ```bash
-mkdir -p coffre/dossier && echo bonjour > coffre/dossier/note && chmod 644 coffre/dossier/note && chmod 700 coffre
-docker run --rm --user 4343 -v "$PWD/coffre:/coffre" "$IMAGE" cat /coffre/dossier/note
-docker run --rm -v "$PWD/coffre:/coffre" "$IMAGE" stat -c '%a %n' /coffre /coffre/dossier /coffre/dossier/note
+docker run --rm --user 3001 -v "$PWD/essai-partage:/donnees" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a touch /donnees/f
 ```
 
 ```text
-cat: can't open '/coffre/dossier/note': Permission denied
-700 /coffre
-775 /coffre/dossier
-644 /coffre/dossier/note
+touch: /donnees/f: Permission denied
 ```
 
-Il faut pouvoir traverser chaque répertoire du chemin. Le premier, en 700,
-arrête tout le monde sauf son propriétaire. Lisez les droits de chaque étage,
-pas seulement ceux du fichier.
-
-## 🧱 Exercice 2 : une racine en lecture seule
-
-Le message est celui d'un montage en lecture seule, et le conteneur n'a aucun
-montage :
+`Permission denied` : le montage autorise l'écriture, ce sont les droits qui refusent.
 
 ```bash
-docker run -d --name essai-racine --read-only "$IMAGE" sleep 600 > /dev/null
-docker exec essai-racine touch /marque
-docker container inspect essai-racine --format '{{len .Mounts}} montage(s), ReadonlyRootfs={{.HostConfig.ReadonlyRootfs}}'
+ls -ldn essai-partage
 ```
 
 ```text
-touch: /marque: Read-only file system
-0 montage(s), ReadonlyRootfs=true
+drwxrwxr-x 2 1001 1001 4096 Dec  8 23:07 essai-partage
 ```
 
-`.Mounts` est vide : la question du mode de montage n'a pas de réponse ici.
-C'est la racine elle-même qui refuse, par l'option `--read-only`, visible dans
-`.HostConfig.ReadonlyRootfs`.
-
-## ⛔ Exercice 3 : un montage qui interdit d'exécuter
-
-Le script est exécutable, et l'exécution est refusée :
+Le troisième champ est le numéro du propriétaire : ce n'est pas 3001.
 
 ```bash
-docker run -d --name essai-noexec --tmpfs /outils "$IMAGE" sleep 600 > /dev/null
-docker exec essai-noexec sh -c 'printf "#!/bin/sh\necho lance\n" > /outils/o.sh; chmod 755 /outils/o.sh; stat -c %a /outils/o.sh; /outils/o.sh'
-docker exec essai-noexec sh -c 'grep " /outils " /proc/mounts | grep -o noexec'
-docker exec essai-noexec sh /outils/o.sh
-docker run --rm --tmpfs /outils:exec "$IMAGE" sh -c 'printf "#!/bin/sh\necho lance\n" > /outils/o.sh; chmod 755 /outils/o.sh; /outils/o.sh'
+sudo chown 3001 essai-partage
+docker run --rm --user 3001 -v "$PWD/essai-partage:/donnees" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a touch /donnees/f
+ls -ln essai-partage
 ```
 
 ```text
-755
-sh: /outils/o.sh: Permission denied
-noexec
-lance
-lance
+total 0
+-rw-r--r-- 1 3001 0 0 Dec  8 23:07 f
 ```
 
-Aucune option n'a été demandée, et le montage porte pourtant `noexec` : un
-`--tmpfs` est monté `noexec`, `nosuid` et `nodev` par défaut. Le mode est bon,
-c'est le montage qui refuse. `/proc/mounts`, lu dans le conteneur, donne les
-options réelles. `sh /outils/o.sh` réussit, parce que c'est `sh` qui s'exécute
-et lit le script. Avec `--tmpfs /outils:exec`, le même script s'exécute
-directement.
+Donner le dossier à l'utilisateur du conteneur suffit, sans ouvrir à tout le monde.
 
-## 👑 Exercice 4 : root, et pourtant refusé
-
-Root lit d'ordinaire tous les fichiers. Retirez-lui la capability qui le
-permet :
+## 🔍 3. Distinguer les deux dans la fiche
 
 ```bash
-docker run --rm -v "$PWD/coffre:/coffre" "$IMAGE" cat /coffre/dossier/note
-docker run --rm --cap-drop DAC_OVERRIDE -v "$PWD/coffre:/coffre" "$IMAGE" sh -c 'id -u; cat /coffre/dossier/note'
+docker run -d --name essai-montage -v "$PWD/essai-partage:/ref:ro" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a sleep 600
+docker inspect essai-montage
 ```
 
 ```text
-bonjour
-0
-cat: can't open '/coffre/dossier/note': Permission denied
+                "Destination": "/ref",
+                "Mode": "ro",
+                "RW": false,
 ```
 
-L'uid est 0 et l'accès est refusé : `DAC_OVERRIDE` est le pouvoir de root
-d'ignorer les droits des fichiers. `DAC_READ_SEARCH`, qui ne lève que les
-droits de lecture, ne fait pas partie des capabilities que Docker donne par
-défaut : il n'y a rien à retirer. Sans `DAC_OVERRIDE`, root doit respecter les
-droits de lecture et d'écriture des fichiers des autres. Il garde d'autres
-capabilities, comme `CHOWN` et `FOWNER`, qui lui permettent encore de changer
-le propriétaire ou le mode d'un fichier.
+Dans `Mounts`, la ligne `RW` dit si le montage autorise l'écriture.
 
-## 🧊 Exercice 5 : un fichier immuable
+## ⛔ 4. Un programme non exécutable
 
-Posez l'attribut d'immuabilité sur un fichier de l'hôte, puis essayez de le
-modifier en root dans un conteneur :
+Créez ce petit script.
 
 ```bash
-echo fige > fige.txt
-sudo chattr +i fige.txt
-docker run --rm -v "$PWD:/d" "$IMAGE" sh -c 'stat -c %a /d/fige.txt; echo x >> /d/fige.txt'
-lsattr fige.txt | cut -c1-6
-sudo chattr -i fige.txt
-docker run --rm -v "$PWD:/d" "$IMAGE" sh -c 'echo x >> /d/fige.txt && tail -1 /d/fige.txt'
+nano essai-script.sh
+```
+
+```sh
+#!/bin/sh
+echo salut
+```
+
+```bash
+docker run --rm -v "$PWD/essai-script.sh:/script.sh:ro" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a /script.sh
 ```
 
 ```text
-664
-sh: can't create /d/fige.txt: Operation not permitted
-----i-
-x
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "/script.sh": permission denied
+
+Run 'docker run --help' for more information
 ```
 
-`Operation not permitted`, et non `Permission denied` : le noyau refuse
-l'opération sans regarder les droits. L'attribut `i` interdit toute
-modification, même à root. Ni `stat` ni l'inspection du conteneur ne
-le montrent. `lsattr`, sur l'hôte, affiche le `i`.
+Ici le conteneur ne démarre même pas : c'est le droit d'exécution qui manque.
+
+```bash
+chmod +x essai-script.sh
+docker run --rm -v "$PWD/essai-script.sh:/script.sh:ro" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a /script.sh
+```
+
+```text
+salut
+```
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker rm -f essai-racine essai-noexec > /dev/null
-rm -r ~/essai-refus
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
+docker rm -f essai-montage
+sudo rm -r essai-partage
+rm essai-script.sh
 ```
 
-```text
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset troubleshoot-permission-refusee
-dsoxlab check troubleshoot-permission-refusee
-```
-
-```text
-╭─ Résultat : troubleshoot-permission-refusee ─╮
-│  0 / 100 pts                                 │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests             │
-╰──────────────────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
+Le conteneur et les fichiers d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : trois refus, trois causes à séparer, et aucune
-réparation en root.
+À vous : trois conteneurs butent sur un refus, pour trois causes.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge troubleshoot-permission-refusee
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run troubleshoot-permission-refusee
-dsoxlab challenge troubleshoot-permission-refusee
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check troubleshoot-permission-refusee
 ```

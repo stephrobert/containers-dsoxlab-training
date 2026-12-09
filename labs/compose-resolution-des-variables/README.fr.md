@@ -1,206 +1,143 @@
-# Résoudre les variables Compose sans mélanger les environnements
+# Qui remplace les variables, et quand
 
-La leçon sépare l'interpolation du fichier et l'environnement du conteneur. Ce
-cours ajoute cinq gestes : dresser la liste des variables attendues, écrire une
-valeur conditionnelle, lire un fichier d'environnement absent, transmettre un
-dollar, et un nom de projet fixé par le `.env`.
-
-Vous travaillez dans `~/essai-valeurs`, sur un projet `essai-valeurs`. Le
-challenge porte sur `/opt/lab-compose-vars` : n'y touchez pas pendant le cours.
+Dans un `compose.yaml`, `${NOM}` est remplacé par **Compose** avant de créer le conteneur. Les variables **du conteneur** sont une autre chose.
 
 Page associée : [Interpolation et fichiers d'environnement](https://www.stephane-robert.info/docs/conteneurs/orchestrateurs/docker-compose/variables-et-environnements/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run compose-resolution-des-variables
 ```
 
-Vous êtes connecté à `docker.lab`. La variable `COMPOSE_PROGRESS` masque la
-barre de progression de Compose : seuls les avertissements et les erreurs s'affichent.
-Écrivez un fichier à un service. **Gardez le même terminal jusqu'au nettoyage**
-: les variables n'existent que dans lui.
+Le lab prépare ses images et le dossier `/opt/lab-compose-vars`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
+
+Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+
+## 📄 1. Trois fichiers de variables
 
 ```bash
-mkdir -p ~/essai-valeurs && cd ~/essai-valeurs
-export COMPOSE_PROGRESS=quiet
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker compose version --short
-cat > compose.yaml <<'EOF'
+mkdir essai-variables
+cd essai-variables
+```
+
+Tout se passe dans un dossier d'essai.
+
+```bash
+echo 'IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a' > livraison.env
+echo 'VERSION=2.0' >> livraison.env
+echo 'VERSION=0.0-defaut' > .env
+echo 'COULEUR=bleu' > runtime.env
+echo 'MODE=ancien' >> runtime.env
+```
+
+`.env` est lu tout seul par Compose. `livraison.env` ne l'est que si on le demande. `runtime.env` sera donné au conteneur.
+
+## 📝 2. Le fichier Compose
+
+`env_file` donne tout un fichier au conteneur. `environment` ajoute ou **remplace** des variables. `$$` laisse un `$` au shell du conteneur : avec un seul, Compose le remplacerait lui-même.
+
+```bash
+nano compose.yaml
+```
+
+```yaml
 services:
   app:
     image: ${IMAGE}
-    init: true
-    command: sleep 600
-    environment:
-      NIVEAU: ${NIVEAU:-normal}
-      TRACE: ${DIAGNOSTIC:+active}
-EOF
-```
-
-```text
-5.6.1
-```
-
-Les sorties de ce cours viennent d'un Docker 29.9.2 sur Debian 13, le 24
-novembre 2026. Les adresses et les identifiants seront différents chez vous.
-
-## 📋 Exercice 1 : les variables attendues
-
-Demandez la liste des variables que le fichier attend :
-
-```bash
-docker compose config --variables
-```
-
-```text
-NAME                REQUIRED            DEFAULT VALUE       ALTERNATE VALUE
-IMAGE               false
-NIVEAU              false               normal
-DIAGNOSTIC          false                                   active
-```
-
-Chaque ligne donne le nom, si la variable est obligatoire, sa valeur par défaut
-(écrite `:-` dans le fichier) et sa valeur de remplacement (écrite `:+`).
-L'ordre des lignes peut changer d'un lancement à l'autre. C'est la première chose à lire dans un
-`compose.yaml` que vous n'avez pas écrit.
-
-## 🎚️ Exercice 2 : une valeur conditionnelle
-
-`${NOM:+texte}` donne `texte` quand la variable est définie, et rien sinon :
-
-```bash
-docker compose config | grep TRACE
-DIAGNOSTIC=1 docker compose config | grep TRACE
-DIAGNOSTIC= docker compose config | grep TRACE
-```
-
-```text
-      TRACE: ""
-      TRACE: active
-      TRACE: ""
-```
-
-C'est l'inverse de `:-`. La valeur de `DIAGNOSTIC` n'apparaît jamais : seule sa
-présence compte. Une variable vide équivaut ici à une variable absente.
-
-## 📄 Exercice 3 : un fichier d'environnement absent
-
-Ajoutez un fichier d'environnement qui n'existe pas, puis rendez-le facultatif
-:
-
-```bash
-cat >> compose.yaml <<'EOF'
     env_file:
-      - path: ./poste.env
-        required: true
-EOF
-docker compose config -q 2>&1 | grep -o 'poste.env not found'
-sed -i 's/required: true/required: false/' compose.yaml
-docker compose config -q; echo "code: $?"
+      - runtime.env
+    environment:
+      MODE: essai
+      VERSION: ${VERSION}
+    command: sh -c 'echo "$$MODE $$VERSION $$COULEUR" > /tmp/bilan && sleep 600'
 ```
 
-```text
-poste.env not found
-code: 0
-```
-
-Un `env_file` absent arrête tout, sauf avec `required: false`. Réservez cette
-forme à un fichier propre à chaque poste : pour un fichier indispensable,
-l'erreur est préférable à un conteneur incomplet.
-
-## 💵 Exercice 4 : un dollar dans un fichier d'environnement
-
-Écrivez une valeur qui contient un dollar, lisez ce que reçoit le conteneur,
-puis changez de format :
+## 🪤 3. Sans préciser le fichier
 
 ```bash
-echo 'CODE=ab$cd' > poste.env
-docker compose run --rm app printenv CODE 2> /dev/null
-sed -i 's/required: false/format: raw/' compose.yaml
-docker compose run --rm app printenv CODE
-docker compose run --rm -e CODE=ponctuel app printenv CODE
+docker compose config
 ```
 
 ```text
-ab
-ab$cd
-ponctuel
+time="2026-12-09T04:32:02Z" level=warning msg="The \"IMAGE\" variable is not set. Defaulting to a blank string."
+service "app" has neither an image nor a build context specified: invalid compose project
 ```
 
-Par défaut, Compose développe aussi les valeurs d'un `env_file` : `$cd`,
-introuvable, est devenu vide. `format: raw` transmet le texte tel quel.
-L'option `-e` de `run` passe avant le fichier, pour cette commande seulement.
+Compose n'a lu que `.env`, qui ne contient pas `IMAGE` : il refuse. `config` montre le résultat final sans rien démarrer.
 
-## 🏷️ Exercice 5 : un nom de projet fixé par le `.env`
-
-Démarrez, ajoutez un nom de projet dans `.env`, puis cherchez votre conteneur :
+## 🎯 4. Avec le bon fichier
 
 ```bash
-docker compose up -d
-echo 'COMPOSE_PROJECT_NAME=essai-autre' > .env
-docker compose ps -q | wc -l
-docker compose -p essai-valeurs ps --format '{{.Name}}'
-COMPOSE_PROJECT_NAME=essai-shell docker compose config | head -1
-docker compose -p essai-option config | head -1
+docker compose --env-file livraison.env config
 ```
 
 ```text
-0
-essai-valeurs-app-1
-name: essai-shell
-name: essai-option
+name: essai-variables
+services:
+  app:
+    command:
+      - sh
+      - -c
+      - echo "$$MODE $$VERSION $$COULEUR" > /tmp/bilan && sleep 600
+    environment:
+      COULEUR: bleu
+      MODE: essai
+      VERSION: "2.0"
+    image: alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    networks:
+      default: null
+networks:
+  default:
+    name: essai-variables_default
 ```
 
-Le `.env` règle aussi Compose lui-même. Ici le conteneur tourne toujours, mais
-Compose regarde un autre projet. `-p` passe avant la variable du shell, qui
-passe avant le `.env`. Quand une application semble disparue, lisez la ligne
-`name:` de `config`.
+`--env-file` remplace `.env`. Notez que `MODE: essai` l'emporte sur `MODE=ancien`.
+
+## ▶️ 5. Démarrer et lire
+
+```bash
+docker compose --env-file livraison.env up -d
+sleep 1
+docker compose --env-file livraison.env exec app cat /tmp/bilan
+```
+
+```text
+essai 2.0 bleu
+```
+
+Les trois valeurs sont arrivées dans le conteneur.
 
 ## 🧹 Nettoyage
 
 ```bash
-cd ~
-docker compose -p essai-valeurs -f ~/essai-valeurs/compose.yaml down
-rm -r ~/essai-valeurs
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker network ls --format '{{.Name}}' | grep -c '^essai-'
-docker volume ls --format '{{.Name}}' | grep -c '^essai-'
+docker compose --env-file livraison.env down
+cd
+rm -r essai-variables
 ```
 
-```text
-0
-0
-0
-```
-
-Quittez ensuite la machine et remettez le lab à zéro. `dsoxlab reset` rejoue le
-nettoyage puis la préparation du lab. Il vous demande de confirmer : répondez
-`y`.
-
-```bash
-exit
-dsoxlab reset compose-resolution-des-variables
-dsoxlab check compose-resolution-des-variables
-```
-
-```text
-╭─ Résultat : compose-resolution-des-variables ─╮
-│  0 / 100 pts                                  │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests              │
-╰───────────────────────────────────────────────╯
-```
-
-0 sur 4 : c'est le résultat attendu. Le challenge est prêt.
+La stack et le dossier d'essai ont disparu.
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : une déclaration confuse, trois fichiers de valeurs,
-et aucun à modifier.
+À vous : une stack qui prend les mauvaises valeurs.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge compose-resolution-des-variables
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run compose-resolution-des-variables
-dsoxlab challenge compose-resolution-des-variables
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check compose-resolution-des-variables
 ```

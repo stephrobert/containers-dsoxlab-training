@@ -1,286 +1,221 @@
-# Limiter un conteneur fait main
+# Limiter un conteneur avec les cgroups
 
-La leçon crée un cgroup, y pose trois plafonds (`memory.max`, `pids.max`,
-`cpu.max`), puis retire des capabilities avec `setpriv`. Ce cours vous fait
-voir ce qu'elle ne montre pas. D'abord, où systemd a déjà rangé vos propres
-processus. Ensuite, comment déplacer un processus déjà lancé, et comment
-freiner la mémoire sans tuer. Puis comment vider un groupe d'un seul geste.
-Enfin, vous lirez un masque de capabilities sans outil de décodage, et vous
-mesurerez pourquoi l'ordre `unshare` puis `setpriv` n'est pas un détail.
-
-Vous travaillez avec des cgroups nommés `essai-*` et des processus de l'hôte,
-sans conteneur. Le challenge porte sur un autre cgroup, d'autres plafonds et un
-conteneur détaché : vous le ferez seul, à la fin.
+Un **cgroup** est un groupe de processus auquel le noyau applique des plafonds : mémoire, nombre de tâches, CPU. On le crée avec `mkdir` et on le règle en écrivant dans des fichiers.
 
 Page associée : [Limiter un conteneur : cgroups v2 et capabilities](https://www.stephane-robert.info/docs/conteneurisation/limiter-un-conteneur/).
 
 ## 🔧 Avant de commencer
 
-Lancez le lab :
-
 ```bash
 dsoxlab run conteneur-limiter-a-la-main
 ```
 
-Vous êtes maintenant connecté à `oci.lab`, une Debian 13 sans aucun moteur de
-conteneurs. Vous êtes l'utilisateur `ansible`, et `sudo` vous donne les droits
-de root. **Gardez le même terminal jusqu'au nettoyage** : les variables des
-exercices n'existent que dans lui.
+Vous travaillez sur `oci.lab`, une Debian 13 sans moteur de conteneurs. Le lab prépare `/srv/quai` pour le challenge : **n'y touchez pas pendant le cours**. Ici, tout se fait dans des dossiers et des objets `essai-*`.
+
+Sorties relevées sur une Debian 13 (noyau 6.12), le 9 décembre 2026. Les numéros de processus et les durées seront différents chez vous.
+
+## 🔎 1. Où vit votre shell
 
 ```bash
-setpriv --version
-uname -r
+cat /proc/self/cgroup
+```
+
+```text
+0::/user.slice/user-1001.slice/session-145.scope
+```
+
+Tout processus est déjà dans un cgroup. Ici, systemd a rangé votre session dans `user.slice`.
+
+```bash
 cat /sys/fs/cgroup/cgroup.subtree_control
 ```
 
 ```text
-setpriv from util-linux 2.41.5
-6.12.118+deb13-amd64
-cpu memory pids
+cpuset cpu io memory hugetlb pids rdma misc
 ```
 
-Les sorties de ce cours ont été relevées sur cette machine le 24 novembre 2026,
-avec util-linux 2.41.5 et le noyau 6.12 de Debian 13.8. La dernière ligne
-liste les contrôleurs que la racine transmet à ses enfants : `cpu`, `memory`
-et `pids`, les trois dont vous aurez besoin.
+Les contrôleurs que la racine transmet à ses groupes. Nous utiliserons `cpu`, `memory` et `pids`.
 
-## 🗂️ Exercice 1 : où vit votre shell
-
-La leçon crée un cgroup à la racine de l'arbre. Mais tout processus est déjà
-dans un cgroup, y compris votre shell. Regardez lequel, puis la branche que
-systemd tient pour votre utilisateur :
+## 📁 2. Créer un cgroup et plafonner les tâches
 
 ```bash
-cat /proc/self/cgroup
-systemd-cgls --no-pager -u user.slice | head -8
+sudo mkdir /sys/fs/cgroup/essai-a
+ls /sys/fs/cgroup/essai-a | grep -E '^(memory.max|pids.max|cpu.max)$'
 ```
 
 ```text
-0::/user.slice/user-1001.slice/session-431.scope
-Unit user.slice (/user.slice):
-└─user-1001.slice
-  ├─session-333.scope
-  │ ├─35673 sshd-session: ansible [priv]
-  │ └─35681 sshd-session: ansible@notty
-  ├─session-431.scope
-  │ ├─46049 sshd-session: ansible [priv]
-  │ ├─46057 sshd-session: ansible@notty
+cpu.max
+memory.max
+pids.max
 ```
 
-Votre shell vit dans `session-<n>.scope`, sous `user-1001.slice` (1001 est
-l'uid d'`ansible`), sous `user.slice`. C'est systemd qui a créé cette branche
-à votre connexion SSH : il range chaque session, chaque service et chaque
-utilisateur dans son propre cgroup. C'est pour cela que la leçon rappelle
-qu'en production, on passe par systemd plutôt que d'écrire à la main sous
-`/sys/fs/cgroup`.
-
-## 🚚 Exercice 2 : déplacer un processus déjà lancé
-
-Dans la leçon, le conteneur naît dans son cgroup. Un processus déjà lancé peut
-aussi y entrer : il suffit d'écrire son numéro dans `cgroup.procs`. Créez un
-cgroup d'essai, lancez un `sleep`, et déplacez-le :
+Le dossier se remplit tout seul de fichiers de réglage : un par plafond.
 
 ```bash
-CG=/sys/fs/cgroup/essai-tardif
-sudo mkdir "$CG"
-P=$(sleep 600 > /dev/null 2>&1 & echo $!)
-cat /proc/$P/cgroup
-echo "$P" | sudo tee "$CG/cgroup.procs" > /dev/null
-cat /proc/$P/cgroup
-cat "$CG/pids.current"
+echo 5 | sudo tee /sys/fs/cgroup/essai-a/pids.max
+cat /sys/fs/cgroup/essai-a/pids.max
 ```
 
 ```text
-0::/user.slice/user-1001.slice/session-431.scope
-0::/essai-tardif
+5
+5
+```
+
+`pids.max` : pas plus de 5 processus dans ce groupe. `sudo tee` écrit dans un fichier que seul root peut modifier.
+
+## 🚚 3. Mettre un processus dans le groupe
+
+```bash
+sleep 600 > /dev/null 2>&1 &
+echo $! | sudo tee /sys/fs/cgroup/essai-a/cgroup.procs
+```
+
+```text
+48166
+```
+
+`$!` est le numéro du dernier processus lancé en arrière-plan. L'écrire dans `cgroup.procs` le fait entrer dans le groupe.
+
+```bash
+cat /proc/$!/cgroup
+cat /sys/fs/cgroup/essai-a/pids.current
+```
+
+```text
+0::/essai-a
 1
 ```
 
-Le `sleep` est passé de votre session au cgroup `essai-tardif`, sans être
-relancé, et `pids.current` le compte. Ce geste ne déplace que ce processus :
-ses enfants déjà lancés restent où ils sont. Seuls ceux qu'il lancera ensuite
-naîtront dans le nouveau groupe. D'où la méthode de la leçon : placer le
-processus **avant** qu'il lance le conteneur.
+Le processus est maintenant dans `/essai-a`, et le groupe en compte un.
 
-## 🐢 Exercice 3 : freiner la mémoire sans tuer
-
-`memory.max` est un mur : au-delà, le noyau tue. `memory.high` est un frein :
-au-delà, le noyau récupère de la mémoire et ralentit le groupe, sans tuer
-personne. Posez un frein à 32M, sans swap, et lancez le même `tail /dev/zero`
-que la leçon, arrêté au bout de 5 secondes par `timeout` :
+## 💥 4. Tout arrêter d'un seul geste
 
 ```bash
-CF=/sys/fs/cgroup/essai-frein
-sudo mkdir "$CF"
-echo 32M | sudo tee "$CF/memory.high" > /dev/null
-echo 0 | sudo tee "$CF/memory.swap.max" > /dev/null
-sudo bash -c "echo \$\$ > $CF/cgroup.procs; exec timeout 5 tail /dev/zero"; echo "code retour: $?"
-grep -E '^(high|max|oom|oom_kill) ' "$CF/memory.events"
-cat "$CF/memory.peak"
-```
-
-```text
-code retour: 124
-high 398
-max 0
-oom 0
-oom_kill 0
-38604800
-```
-
-Le code 124 est celui de `timeout` : c'est lui qui a arrêté `tail`, pas le
-noyau. Le compteur `high` a monté, `oom_kill` est resté à 0, et
-`memory.peak` a un peu dépassé 32M (33 554 432 octets). Le frein est souple :
-le groupe peut le franchir un instant, puis le noyau le ralentit. Un moteur
-de conteneurs pose surtout `memory.max`. `memory.high` sert à prévenir avant
-le mur.
-
-## 🧨 Exercice 4 : vider un groupe d'un seul geste
-
-La leçon arrête son conteneur par `pkill`, processus par nom. Le fichier
-`cgroup.kill` tue **tout** le contenu d'un groupe, quel que soit le nom des
-processus. Ajoutez trois `sleep` au groupe de l'exercice 2, puis videz-le :
-
-```bash
-for i in 1 2 3; do echo "$(sleep 601 > /dev/null 2>&1 & echo $!)" | sudo tee "$CG/cgroup.procs" > /dev/null; done
-cat "$CG/pids.current"
-echo 1 | sudo tee "$CG/cgroup.kill" > /dev/null
+echo 1 | sudo tee /sys/fs/cgroup/essai-a/cgroup.kill
 sleep 1
-cat "$CG/pids.current"
+cat /sys/fs/cgroup/essai-a/cgroup.procs
 ```
 
 ```text
-4
+1
+```
+
+Écrire `1` dans `cgroup.kill` tue tous les processus du groupe, sans les chercher un par un. Le groupe est vide ensuite.
+
+## 🧠 5. Plafonner la mémoire
+
+```bash
+sudo mkdir /sys/fs/cgroup/essai-b
+echo 20M | sudo tee /sys/fs/cgroup/essai-b/memory.max
+echo 0 | sudo tee /sys/fs/cgroup/essai-b/memory.swap.max
+```
+
+```text
+20M
 0
 ```
 
-Quatre processus avant, zéro après : le noyau a envoyé `SIGKILL` à chacun.
-Le groupe est maintenant vide, donc il peut être retiré. C'est le geste du
-`cleanup.yaml` de ce lab, et celui qu'emploient les moteurs pour arrêter un
-conteneur entier.
-
-## 🔍 Exercice 5 : lire un masque de capabilities
-
-La leçon cite `capsh --decode`. Sur cette machine, `capsh` est installé
-(`/usr/sbin/capsh`, du paquet `libcap2-bin`), mais `/usr/sbin` n'est pas
-dans le `PATH` de l'utilisateur `ansible` : il ne se lance que par `sudo`.
-On peut s'en passer. `setpriv --list-caps` liste les capabilities dans
-l'ordre des bits, en partant de 0. Regardez les lignes 19 à 23 de cette liste,
-numérotées à partir de 0, puis les masques de votre shell, avec et sans
-`sudo` :
+20 Mo de mémoire, et `0` de swap : le groupe ne peut pas déborder sur le disque.
 
 ```bash
-setpriv --list-caps | nl -v0 | sed -n '19,23p'
-setpriv --list-caps | wc -l
-grep CapEff /proc/self/status
-sudo grep CapEff /proc/self/status
+sudo sh -c 'echo $$ > /sys/fs/cgroup/essai-b/cgroup.procs; exec tail /dev/zero'
+echo "code : $?"
 ```
 
 ```text
-    18	sys_chroot
-    19	sys_ptrace
-    20	sys_pacct
-    21	sys_admin
-    22	sys_boot
-41
-CapEff:	0000000000000000
-CapEff:	000001ffffffffff
+code : 137
 ```
 
-`sys_admin` porte le numéro 21, sur les 41 capabilities de ce noyau. Votre
-shell n'a aucune capability effective (`CapEff` à 0), et `sudo` les donne
-toutes. Pour savoir si un masque contient `sys_admin`, il suffit de lire son
-bit 21. Le shell sait le faire seul :
+Le shell s'inscrit d'abord dans le groupe, puis devient `tail`, qui avale la mémoire sans fin. Le noyau le tue : code `137`.
 
 ```bash
-M=$(sudo setpriv --bounding-set=-sys_admin --inh-caps=-sys_admin grep CapBnd /proc/self/status | cut -f2)
-echo "masque: $M"
-echo "bit 21 (sys_admin): $(( (0x$M >> 21) & 1 ))"
-M=$(sudo grep CapBnd /proc/self/status | cut -f2)
-echo "masque: $M"
-echo "bit 21 (sys_admin): $(( (0x$M >> 21) & 1 ))"
+grep oom_kill /sys/fs/cgroup/essai-b/memory.events
 ```
 
 ```text
-masque: 000001ffffdfffff
-bit 21 (sys_admin): 0
-masque: 000001ffffffffff
-bit 21 (sys_admin): 1
+oom_kill 1
 ```
 
-Le premier masque vient d'un processus lancé par `setpriv` : son bit 21 vaut
-0. Le second est celui de `sudo` seul : son bit 21 vaut 1. C'est le contrôle
-que vous pourrez faire sur le conteneur du challenge, depuis l'hôte.
+`oom_kill 1` : le noyau a tué un processus de ce groupe. C'est la trace à lire après coup.
 
-## ⚖️ Exercice 6 : pourquoi l'ordre compte
-
-La leçon dit que `setpriv` vient **après** `unshare`. Mesurez ce qui se passe
-dans l'autre ordre, puis dans le bon :
+## ⏱️ 6. Plafonner le CPU
 
 ```bash
-sudo setpriv --bounding-set=-sys_admin --inh-caps=-sys_admin unshare --uts hostname essai-ordre; echo "code retour: $?"
-sudo unshare --uts setpriv --bounding-set=-sys_admin --inh-caps=-sys_admin hostname essai-ordre; echo "code retour: $?"
-hostname
+sudo mkdir /sys/fs/cgroup/essai-c
+echo "30000 100000" | sudo tee /sys/fs/cgroup/essai-c/cpu.max
 ```
 
 ```text
-unshare: unshare failed: Operation not permitted
-code retour: 1
+30000 100000
+```
+
+Deux nombres : 30 000 µs de CPU toutes les 100 000 µs, soit 30 % d'un cœur.
+
+```bash
+sudo sh -c 'echo $$ > /sys/fs/cgroup/essai-c/cgroup.procs; exec timeout 3 yes > /dev/null'
+grep -E 'usage_usec|nr_throttled' /sys/fs/cgroup/essai-c/cpu.stat
+```
+
+```text
+usage_usec 933086
+nr_throttled 31
+```
+
+`yes` essaie d'occuper un cœur entier pendant 3 secondes. `usage_usec` montre ce qu'il a pu consommer : environ 30 % de 3 secondes, soit 900 000 µs.
+
+## 🔒 7. Retirer un pouvoir à root
+
+```bash
+sudo unshare --uts hostname essai-nom
+echo "code : $?"
+```
+
+```text
+code : 0
+```
+
+`unshare --uts` donne au programme son propre nom de machine : le vrai n'est pas touché. Root a le pouvoir `CAP_SYS_ADMIN`, donc le changement réussit (code `0`).
+
+```bash
+sudo unshare --uts setpriv --bounding-set=-sys_admin hostname essai-nom
+echo "code : $?"
+```
+
+```text
 hostname: you must be root to change the host name
-code retour: 1
-oci.lab
+code : 1
 ```
 
-Dans le mauvais ordre, `unshare` échoue : créer un namespace exige
-`CAP_SYS_ADMIN`, qui vient d'être retirée. Dans le bon ordre, le namespace
-`uts` est créé, puis `hostname` est refusé. Notez le message : « you must be
-root ». Le processus est pourtant root (uid 0). Ce qui lui manque, c'est la
-capability. Un message d'erreur qui parle de root désigne souvent une
-capability absente.
+`setpriv --bounding-set=-sys_admin` retire ce pouvoir avant de lancer `hostname`. Même root ne peut plus changer le nom.
 
 ## 🧹 Nettoyage
 
-Retirez les deux cgroups d'essai, qui sont vides, puis vérifiez qu'il ne reste
-rien :
-
 ```bash
-sudo rmdir /sys/fs/cgroup/essai-tardif /sys/fs/cgroup/essai-frein
-ls -d /sys/fs/cgroup/essai-* 2>/dev/null || echo "aucun cgroup d'essai"
-pgrep -a -f 'sleep 60[01]' || echo "aucun processus d'essai"
+sudo rmdir /sys/fs/cgroup/essai-a /sys/fs/cgroup/essai-b /sys/fs/cgroup/essai-c
 ```
 
-```text
-aucun cgroup d'essai
-aucun processus d'essai
-```
-
-Plus rien de ce cours. Quittez ensuite la machine et remettez le lab à zéro.
-`dsoxlab reset` rejoue le nettoyage puis la préparation du lab : vous
-retrouvez exactement l'état de départ du challenge. Il vous demande de
-confirmer : répondez `y`.
-
-```bash
-exit
-dsoxlab reset conteneur-limiter-a-la-main
-dsoxlab check conteneur-limiter-a-la-main
-```
-
-```text
-╭─ Résultat : conteneur-limiter-a-la-main ─╮
-│  0 / 100 pts                             │
-│  ░░░░░░░░░░░░░░░░░░░░  0/5 tests         │
-╰──────────────────────────────────────────╯
-```
-
-0 sur 5 : c'est le résultat attendu. Le challenge vous attend, intact.
+Les trois cgroups d'essai ont disparu (`rmdir` ne retire qu'un groupe vide).
 
 ## 🎯 Le challenge
 
-À vous, seul cette fois : enfermer un conteneur détaché dans un cgroup qui
-plafonne sa mémoire, ses processus et son CPU, retirer `CAP_SYS_ADMIN` à son
-root, et voir le noyau tuer un processus qui dépasse le plafond.
+À vous : contenir un conteneur lancé à la main, avec ses plafonds, sans le moindre moteur.
+
+Quittez d'abord la machine, puis lisez la mission depuis votre poste :
+
+```bash
+exit
+dsoxlab challenge conteneur-limiter-a-la-main
+```
+
+Reconnectez-vous pour travailler :
 
 ```bash
 dsoxlab run conteneur-limiter-a-la-main
-dsoxlab challenge conteneur-limiter-a-la-main
+```
+
+Quand vous avez terminé, quittez la machine et vérifiez :
+
+```bash
+exit
+dsoxlab check conteneur-limiter-a-la-main
 ```

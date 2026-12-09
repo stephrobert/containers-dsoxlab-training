@@ -1,198 +1,151 @@
-# Image identity: the tag lies, the digest does not
+# Know which image really runs
 
-The lesson follows the chain from the tag down to the layers. This course stays
-on names: two tags for one image, a container whose tag has gone, a badly
-written reference, a rebuild that changes identity, and an identity that
-travels.
-
-You work in `~/essai-noms`, on `essai-noms` images. The challenge uses
-`inventaire:1.0`: do not touch it during the course.
+A tag is a label that can move. The image identifier names one exact content.
 
 Related page: [Read an OCI image and its identity](https://www.stephane-robert.info/en/docs/docker/read-an-oci-image-and-its-identity/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run images-identifier-image
 ```
 
-You are connected to `docker.lab`, where the engine runs. Build a small image.
-The `id_de` function gives the identity a name designates. **Keep the same
-terminal until the cleanup**: the variables only exist in it.
+The lab prepares the `inventaire:1.0` image. It belongs to the challenge: **do not touch it during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 🏗️ 1. Build a practice image
 
 ```bash
-mkdir -p ~/essai-noms && cd ~/essai-noms
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-printf 'FROM %s\nRUN echo un > /version\nCMD ["sleep","600"]\n' "$IMAGE" > Dockerfile
-docker build -q -t essai-noms:1 . > /dev/null
-id_de() { docker image inspect "$1" --format '{{.Id}}'; }
+mkdir essai-identite
+cd essai-identite
+```
+
+Everything happens in a practice folder.
+
+`FROM` picks the starting image, `RUN` runs a command during the build.
+
+```bash
+nano Dockerfile
+```
+
+```dockerfile
+FROM alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+RUN echo premiere > /version.txt
+```
+
+```bash
+docker build -q -t essai-appli:1.0 .
 ```
 
 ```text
-29.9.2
+sha256:954f61e7a15d...
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
+`-t` gives the name and tag, `.` says the files are in the current folder. The output is the image identifier.
 
-## 👯 Exercise 1: two names for one image
-
-Give the image a second tag, then remove the first one:
+## 🏷️ 2. Rebuild under the same tag
 
 ```bash
-docker tag essai-noms:1 essai-noms:stable
-[ "$(id_de essai-noms:1)" = "$(id_de essai-noms:stable)" ] && echo 'une seule image'
-docker rmi essai-noms:1
-docker images essai-noms --format '{{.Tag}}'
+docker run -d --name essai-ancien essai-appli:1.0 sleep 600
+sed -i 's/premiere/seconde/' Dockerfile
+docker build -q -t essai-appli:1.0 .
 ```
 
 ```text
-une seule image
-Untagged: essai-noms:1
-stable
+910c4f9f1459...
+sha256:19d9226d34ae...
 ```
 
-`docker rmi` answers `Untagged`: it removed a name, and the image stays as long
-as another one designates it. The space is only returned with the last name.
+`sed -i` replaces a word in the file. Same tag, different identifier.
 
-## 🕰️ Exercise 2: a container whose tag has gone
-
-Start a container, rebuild the image under the same tag, then compare what runs
-and what the tag designates:
+## 🕰️ 3. The container keeps the old one
 
 ```bash
-docker run -d --init --name essai-vieux essai-noms:stable > /dev/null
-docker ps --filter name=essai-vieux --format '{{.Image}}'
-sed -i 's/echo un/echo deux/' Dockerfile
-docker build -q -t essai-noms:stable . > /dev/null
-docker ps --filter name=essai-vieux --format '{{.Image}}' | grep -cE '^[0-9a-f]{12}$'
-docker inspect essai-vieux --format '{{.Config.Image}}'
-docker exec essai-vieux cat /version
-docker run --rm essai-noms:stable cat /version
+docker exec essai-ancien cat /version.txt
+docker run --rm essai-appli:1.0 cat /version.txt
 ```
 
 ```text
-essai-noms:stable
-1
-essai-noms:stable
-un
-deux
+premiere
+seconde
 ```
 
-`docker ps` showed the tag, it now shows an identifier: the name no longer
-designates this container's image. `.Config.Image` keeps the text written at
-launch, and misleads. An IMAGE column made of digits is therefore a signal.
-
-## ✍️ Exercise 3: a badly written reference
-
-Get it wrong in four ways:
+Same tag, two contents. A container stays on the image it was created with.
 
 ```bash
-docker run --rm Essai-Noms:stable true 2>&1 | grep -o 'repository name.*'
-docker run --rm essai-noms: true 2>&1 | grep -o 'invalid reference format'
-docker run --rm essai-noms true 2>&1 | grep -o "Unable to find image.*"
-docker run --rm "essai-noms:nimporte@$(id_de essai-noms:stable)" cat /version
+docker ps --filter name=essai-ancien
 ```
 
 ```text
-repository name (library/Essai-Noms) must be lowercase
-invalid reference format
-Unable to find image 'essai-noms:latest' locally
-deux
+CONTAINER ID   IMAGE          COMMAND       CREATED         STATUS        PORTS     NAMES
+910c4f9f1459   954f61e7a15d   "sleep 600"   2 seconds ago   Up 1 second             essai-ancien
 ```
 
-Upper case and the empty tag are refused. Without a tag, Docker looks for
-`latest`, not for the only tag there is. The last try succeeds: with the containerd
-image store, `.Id` is the digest of the image index, so `name:tag@<Id>` is a
-digest reference. When a digest is given, the tag before it is not checked. Do not trust the readable part of
-such a reference.
+The `IMAGE` column no longer shows the tag but an identifier: the tag now names something else.
 
-## 🔁 Exercise 4: rebuilding changes the identity
-
-Build the same Dockerfile twice without cache, then twice with frozen dates:
+## 🪪 4. Read the exact identifier
 
 ```bash
-for i in 1 2; do docker build -q --no-cache --provenance=false -t essai-noms:libre$i . > /dev/null; done
-[ "$(id_de essai-noms:libre1)" = "$(id_de essai-noms:libre2)" ] && echo identiques || echo differentes
-for i in 1 2; do SOURCE_DATE_EPOCH=0 docker build -q --no-cache --provenance=false --output type=image,name=essai-noms:fige$i,rewrite-timestamp=true . > /dev/null; done
-[ "$(id_de essai-noms:fige1)" = "$(id_de essai-noms:fige2)" ] && echo identiques || echo differentes
+docker images essai-appli
+docker image inspect essai-appli:1.0
 ```
 
 ```text
-differentes
-identiques
+IMAGE             ID             DISK USAGE   CONTENT SIZE   EXTRA
+essai-appli:1.0   19d9226d34ae       12.9MB         3.86MB
+        "Id": "sha256:19d9226d34ae...",
+            "essai-appli:1.0"
+            "essai-appli@sha256:19d9226d34ae..."
 ```
 
-The first two images have the same content and two identities, because of the
-dates. With frozen dates and no provenance, the identity is the same again. Two
-different digests therefore do not prove that the content differs.
+The `Id` line gives the full identifier, starting with `sha256:`. This is a **digest**: a fingerprint computed from the content.
 
-## 🧳 Exercise 5: an identity that travels
-
-Save the image to a file, remove it, load it back and compare:
+## 🌍 5. The digest of a published image
 
 ```bash
-AVANT=$(id_de essai-noms:stable)
-docker save essai-noms:stable -o noms.tar
-docker rmi -f essai-noms:stable > /dev/null
-docker load -q -i noms.tar
-[ "$(id_de essai-noms:stable)" = "$AVANT" ] && echo 'meme identite'
-tar xOf noms.tar index.json | grep -c "$AVANT"
+docker images --digests alpine
 ```
 
 ```text
-Loaded image: essai-noms:stable
-meme identite
-1
+REPOSITORY   TAG       DIGEST                                                                    IMAGE ID       CREATED       SIZE
+alpine       <none>    sha256:f59abe656b69...   f59abe656b69   4 weeks ago   13MB
+alpine       <none>    sha256:be2656061b53...   be2656061b53   6 weeks ago   13MB
 ```
 
-The identity is the same after the trip, and the archive carries it in its
-`index.json`: you can check it before loading the file.
+A downloaded image also has the registry digest. `image@sha256:...` always names the same content.
 
-## 🧹 Cleanup
+## 🧹 Clean up
 
 ```bash
-cd ~
-docker rm -f essai-vieux > /dev/null
-docker images 'essai-noms' --format '{{.Repository}}:{{.Tag}}' | xargs -r docker rmi -f > /dev/null
-rm -r ~/essai-noms
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-docker images --format '{{.Repository}}' | grep -c '^essai-'
+docker rm -f essai-ancien
+cd
+rm -r essai-identite
+docker rmi essai-appli:1.0
 ```
 
-```text
-0
-0
-```
-
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
-
-```bash
-exit
-dsoxlab reset images-identifier-image
-dsoxlab check images-identifier-image
-```
-
-```text
-╭─ Result: images-identifier-image ─╮
-│  0 / 100 pts                      │
-│  ░░░░░░░░░░░░░░░░░░░░  0/4 tests  │
-╰───────────────────────────────────╯
-```
-
-0 out of 4: that is the expected result. The challenge is ready.
+The practice container, image and folder are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: a tag that did not move, and an image that
-changed.
+Your turn: the tag did not move, the content did.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge images-identifier-image
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run images-identifier-image
-dsoxlab challenge images-identifier-image
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check images-identifier-image
 ```

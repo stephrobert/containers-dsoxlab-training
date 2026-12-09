@@ -1,205 +1,166 @@
-# Protect a TLS registry with authentication
+# Require a password on a registry
 
-The lesson requires a password and connects the client. This course looks at
-what fails or surprises: a hash the registry cannot read, an account added
-without a restart, what the client keeps, an incomplete configuration, and a
-missing file.
-
-You work in `~/essai-acces`, on the `essai-auth` registry, over HTTP on the
-loopback. The challenge uses `registry-auth.lab.test`: do not touch it during
-the course.
+Encryption protects the transport, it does not say who may enter. For that the registry asks for an account.
 
 Related page: [Serve a trusted registry, and log in to it](https://www.stephane-robert.info/en/docs/docker/serve-a-trusted-registry/).
 
 ## 🔧 Before you start
 
-Start the lab:
-
 ```bash
 dsoxlab run registry-authentification
 ```
 
-You are connected to `docker.lab`, where the engine runs. The `sert` function
-starts a registry that reads a password file, `code` returns the HTTP status of
-an account. **Keep the same terminal until the cleanup**: the variables only
-exist in it.
+The lab prepares its files in `/opt/lab-registry-auth`, with its own registry. They belong to the challenge: **do not touch them during the course**.
+
+Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+
+## 📇 1. Create the account file
 
 ```bash
-mkdir -p ~/essai-acces && cd ~/essai-acces
-export IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
-docker pull -q "$IMAGE" > /dev/null
-docker version --format '{{.Server.Version}}'
-export REG=registry:3.1.2@sha256:d4032d4cc323c1731c707931ecada07a53076eac38e3b61ae57533f170f2c6c3
-mkdir auth
-sert() { docker rm -f -v essai-auth > /dev/null 2>&1; docker run -d --name essai-auth -p 127.0.0.1:15951:5000 -v "$PWD/$1:/auth" -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=essai -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd "$REG" > /dev/null; sleep 2; }
-code() { curl -s -o /dev/null -w '%{http_code}\n' ${1:+-u "$1"} http://127.0.0.1:15951/v2/; }
+mkdir essai-acces
+cd essai-acces
+```
+
+Everything happens in a practice folder.
+
+```bash
+mkdir comptes
+htpasswd -nbB zoe secret-zoe > comptes/htpasswd
+cat comptes/htpasswd
 ```
 
 ```text
-29.9.2
+zoe:$2y$05$tuXeAt4r1flpeXlUqE31BuA/4wLrlDQu8l0Ff7m51qtkDxYns0h.K
 ```
 
-The outputs of this course come from a Docker 29.9.2 on Debian 13, on 25
-November 2026. Addresses and identifiers will differ on your side.
+`-B` hashes the password with **bcrypt**, the only format the registry accepts. `-b` reads it from the command line, `-n` prints instead of writing.
 
-## 🔐 Exercise 1: a hash the registry cannot read
-
-Create two accounts, one in MD5, the other in bcrypt, and try them:
+## 🔐 2. Start a protected registry
 
 ```bash
-htpasswd -nbm ana secret-ana | head -1 > auth/htpasswd
-htpasswd -nbB bob secret-bob | head -1 >> auth/htpasswd
-cut -c1-9 auth/htpasswd
-sert auth
-code ana:secret-ana
-code bob:secret-bob
-code
+docker run -d --name essai-auth -p 127.0.0.1:15951:5000 \
+  -v ~/essai-acces/comptes:/auth \
+  -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=essai \
+  -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd \
+  registry:3.1.2@sha256:d4032d4cc323c1731c707931ecada07a53076eac38e3b61ae57533f170f2c6c3
+sleep 2
+```
+
+In a `config.yml` file these settings are `auth: htpasswd: realm:` and `path:`. The path is the one **seen by the container**.
+
+## 🚫 3. Without an account, then with one
+
+```bash
+curl -si http://127.0.0.1:15951/v2/
 ```
 
 ```text
-ana:$apr1
-bob:$2y$0
-401
-200
-401
+HTTP/1.1 401 Unauthorized
+Www-Authenticate: Basic realm="essai"
+{"errors":[{"code":"UNAUTHORIZED","message":"authentication required","detail":null}]}
 ```
 
-`ana`'s password is right, and it is refused: this registry only reads bcrypt,
-whose lines start with `$2y$`. The refusal is the same as for a wrong password,
-401. So look at the start of the line before blaming the user.
-
-## ♻️ Exercise 2: an account added without a restart
-
-Add an account and remove one, without touching the container:
+`401` means « who are you? ».
 
 ```bash
-htpasswd -nbB zoe secret-zoe | head -1 >> auth/htpasswd
-code zoe:secret-zoe
-sed -i '/^bob/d' auth/htpasswd
-code bob:secret-bob
+curl -si -u zoe:secret-zoe http://127.0.0.1:15951/v2/
 ```
 
 ```text
-200
-401
+HTTP/1.1 200 OK
 ```
 
-The registry reads its file again when it changes. Removing a line closes the
-access at once. This relies on mounting a directory: a file mounted alone and
-replaced would not be seen again.
+`-u` sends the account. `200`: accepted.
 
-## 🗝️ Exercise 3: what the client keeps
-
-Connect a client in a directory of its own, then read what it wrote:
+## 🔑 4. Log Docker in
 
 ```bash
-echo secret-zoe | docker --config "$PWD/client" login -u zoe --password-stdin 127.0.0.1:15951 2> /dev/null
-stat -c %a client/config.json
-python3 -c "import json,base64; a=json.load(open('client/config.json'))['auths']; [print(k, base64.b64decode(v['auth']).decode()) for k, v in a.items()]"
-docker tag "$IMAGE" 127.0.0.1:15951/essai:1
-docker tag "$IMAGE" localhost:15951/essai:1
-docker --config "$PWD/client" push -q 127.0.0.1:15951/essai:1 2> /dev/null | head -1
-docker --config "$PWD/client" push -q localhost:15951/essai:1 2>&1 | grep -o 'no basic auth credentials'
-docker --config "$PWD/client" logout 127.0.0.1:15951
-docker rmi 127.0.0.1:15951/essai:1 localhost:15951/essai:1 > /dev/null
+echo secret-zoe > motdepasse.txt
+cat motdepasse.txt | docker --config ~/essai-acces/client login -u zoe --password-stdin 127.0.0.1:15951
 ```
 
 ```text
+
+WARNING! Your credentials are stored unencrypted in '/home/ansible/essai-acces/client/config.json'.
+Configure a credential helper to remove this warning. See
+https://docs.docker.com/go/credential-store/
+
 Login Succeeded
-600
-127.0.0.1:15951 zoe:secret-zoe
+```
+
+`--password-stdin` reads the password without showing it in the command list. `--config` keeps the login in a separate folder.
+
+## 📤 5. Publish with this login
+
+```bash
+docker tag alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a 127.0.0.1:15951/essai:1
+docker --config ~/essai-acces/client push -q 127.0.0.1:15951/essai:1
+```
+
+```text
 127.0.0.1:15951/essai:1
-no basic auth credentials
+
+ Info -> Not all multiplatform-content is present and only the available single-platform image was pushed
+         sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a -> sha256:c26612752c78b18faacd63c7d50f4592c2e7b0f25e0e20e82bd74e465c57ab0d
+```
+
+## 👀 6. The login is not encrypted on disk
+
+```bash
+cat client/config.json
+```
+
+```text
+{
+	"auths": {
+		"127.0.0.1:15951": {
+			"auth": "em9lOnNlY3JldC16b2U="
+		}
+	}
+}
+```
+
+The `auth` value is only encoded: anyone can read it back. Log out when you are done.
+
+```bash
+docker --config ~/essai-acces/client logout 127.0.0.1:15951
+```
+
+```text
 Removing login credentials for 127.0.0.1:15951
 ```
 
-The password can be read by whoever reads the file: base64 is not encryption.
-Credentials are filed under the registry's exact name, port included:
-`localhost` and `127.0.0.1` are two different registries for the client.
-
-## 🧩 Exercise 4: an incomplete configuration
-
-Forget the `realm`, the title shown when the password is asked:
+## 🧹 Clean up
 
 ```bash
-docker run -d --name essai-panne -v "$PWD/auth:/auth" -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd "$REG" > /dev/null; sleep 2
-docker ps -a --filter name=essai-panne --format '{{.Status}}' | cut -d' ' -f1,2
-docker logs essai-panne 2>&1 | grep -o '"realm" must be set.*'
-docker rm -f -v essai-panne > /dev/null
+docker rm -f essai-auth
+docker rmi 127.0.0.1:15951/essai:1
+cd
+rm -r essai-acces
 ```
 
-```text
-Exited (2)
-"realm" must be set for htpasswd access controller
-```
-
-The registry stops instead of serving without protection. After a configuration
-change, check that the container runs before testing an access: a stopped
-registry also refuses everyone.
-
-## 👻 Exercise 5: a missing file
-
-Give the registry an empty directory, and read its log:
-
-```bash
-mkdir vide
-sert vide
-docker logs essai-auth 2>&1 | grep -o 'htpasswd is missing, provisioning with default user'
-docker logs essai-auth 2>&1 | grep -oE 'user=[a-z]+'
-code
-code "docker:$(docker logs essai-auth 2>&1 | grep -oE 'password=[^ ]+' | cut -d= -f2)"
-```
-
-```text
-htpasswd is missing, provisioning with default user
-user=docker
-401
-200
-```
-
-The file was missing, and the registry created one with a `docker` account,
-whose password it writes **in its log**. Anyone who reads the logs therefore
-has full access. A mistake in the mounted path is enough: look for this line at
-each commissioning.
-
-## 🧹 Cleanup
-
-```bash
-cd ~
-docker rm -f -v essai-auth > /dev/null
-sudo rm -rf ~/essai-acces/vide
-rm -rf ~/essai-acces
-docker ps -a --format '{{.Names}}' | grep -c '^essai-'
-```
-
-```text
-0
-```
-
-Then leave the machine and reset the lab. `dsoxlab reset` replays the cleanup
-then the setup of the lab. It asks you to confirm: answer `y`.
-
-```bash
-exit
-dsoxlab reset registry-authentification
-dsoxlab check registry-authentification
-```
-
-```text
-╭─ Result: registry-authentification ─╮
-│  0 / 100 pts                        │
-│  ░░░░░░░░░░░░░░░░░░░░  0/3 tests    │
-╰─────────────────────────────────────╯
-```
-
-0 out of 3: that is the expected result. The challenge is ready.
+The practice registry, image and folder are gone.
 
 ## 🎯 The challenge
 
-Your turn, on your own this time: an encrypted registry open to all, to reserve
-for one account.
+Your turn: an HTTPS registry still lets everyone in.
+
+Leave the machine first, then read the mission from your workstation:
+
+```bash
+exit
+dsoxlab challenge registry-authentification
+```
+
+Connect again to work:
 
 ```bash
 dsoxlab run registry-authentification
-dsoxlab challenge registry-authentification
+```
+
+When you are done, leave the machine and check:
+
+```bash
+exit
+dsoxlab check registry-authentification
 ```
