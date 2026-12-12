@@ -1,5 +1,14 @@
-# Surcharge française du lab docker-premier-conteneur. Elle ne porte QUE
-# `title` et `description` : tout autre champ y est ignoré en silence, parce que
-# le contrat ne se traduit pas.
+# Surcharge française du lab docker-premier-conteneur : `title`, `description`
+# et les libellés des critères (`criteria`, appariés par `id`). Tout autre champ
+# y est ignoré : le contrat ne se traduit pas.
 title: "Lancer, arrêter, supprimer : trois verbes qui ne se recouvrent pas"
 description: "Trois conteneurs finissent dans trois états : l'un tourne, l'autre est arrêté mais existe encore, le dernier a disparu."
+criteria:
+  - id: lancement
+    label: Un conteneur a été lancé et tourne
+  - id: journaux
+    label: Ses journaux portent la ligne demandée
+  - id: arret
+    label: Le conteneur en service a été arrêté
+  - id: suppression
+    label: Le conteneur au rebut a été supprimé
