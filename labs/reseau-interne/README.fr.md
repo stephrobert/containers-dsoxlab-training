@@ -12,7 +12,7 @@ dsoxlab run reseau-interne
 
 Le lab prépare cinq conteneurs : `dehors`, `trieur`, `stock`, `calcul` et `guichet`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
 
-Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+Les identifiants, les adresses et les durées seront différents chez vous.
 
 ## 🌍 1. Un conteneur sort par défaut
 

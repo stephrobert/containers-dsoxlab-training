@@ -13,7 +13,7 @@ dsoxlab run reseau-bridge-dedie
 
 You are connected to `docker.lab`. During the course, leave `avant`, `arriere` and `tiers` alone: that is for the challenge.
 
-Outputs come from Docker 29.9.2 on Debian 13, on 8 December 2026. Your IDs, dates
+Your IDs, dates
 and durations will differ.
 
 ## ▶️ Two containers

@@ -13,7 +13,7 @@ Le dépôt HTTP sert seulement le réseau isolé de la VM ; son TLS n'est pas
 mesuré. Les essais restaurent son état et retirent leur propre constructeur.
 Le secret fourni est purement pédagogique et n'est jamais versionné.
 
-Mesuré sur ce banc le 2026-11-01 : le passage par `ARG` est refusé par
+Mesuré sur ce banc : le passage par `ARG` est refusé par
 l'inspection des métadonnées ; `COPY` puis `rm` est refusé par l'inspection
 de l'archive ; le montage de secret ne laisse aucune occurrence détectée.
 Le cycle runtime donne 0/3 avant, 3/3 après, puis 0/3 après remise à zéro.

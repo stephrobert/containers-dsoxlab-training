@@ -12,7 +12,7 @@ dsoxlab run image-lire-a-la-main
 
 You work on `oci.lab`, a Debian 13 with no container engine. The lab prepares `/srv/suspect` for the challenge: **do not touch it during the course**. Here everything happens in `essai-*` folders and objects.
 
-Outputs captured with skopeo and jq on a Debian 13, on 9 December 2026. Fingerprints depend on the copied image; here, an Alpine 3.24.3.
+Fingerprints depend on the copied image; here, an Alpine 3.24.3.
 
 ## 📥 1. Copy an image into a folder
 

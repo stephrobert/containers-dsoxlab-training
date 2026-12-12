@@ -12,7 +12,7 @@ dsoxlab run registry-droits-minimaux
 
 Le lab prépare ses fichiers dans `/opt/lab-registry-rights`, avec son propre registre. Ils servent au challenge : **n'y touchez pas pendant le cours**.
 
-Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+Les identifiants, les adresses et les durées seront différents chez vous.
 
 ## 🔑 1. Emprunter les clés du lab
 

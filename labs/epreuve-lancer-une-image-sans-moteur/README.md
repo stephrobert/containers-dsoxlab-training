@@ -21,7 +21,7 @@ publisher pushes the tag again, the lab would refuse correct work.
 
 So `setup.yaml` reads the index at `run` time and records the digest of the
 `linux/amd64` entry in `/root/.epreuve-sans-moteur.json`. The check compares
-against that value. Measured on 2026-12-01 with skopeo 1.18.0: copying into
+against that value. Measured with skopeo 1.18.0: copying into
 an OCI layout keeps that digest as is, with no option.
 
 The check cannot tell a copy by tag from a copy by digest: on the same day,
@@ -45,7 +45,7 @@ verifies once the layout is moved.
 Writing `memory.limit` in `config.json` does not prove that the kernel applies
 it. The check starts from the PID that `runc state` reports, reads its cgroup
 in `/proc/<pid>/cgroup`, then the value of `memory.max` there. It assumes no
-path: measured on 2026-12-01 with runc 1.1.15, the cgroup is created under the
+path: measured with runc 1.1.15, the cgroup is created under the
 slice of the user who ran `sudo`, not under `system.slice`.
 
 ## Measured versions

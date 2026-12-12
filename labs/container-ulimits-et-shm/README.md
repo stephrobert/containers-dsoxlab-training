@@ -12,7 +12,7 @@ dsoxlab run container-ulimits-et-shm
 
 The lab prepares the `lab-ulimits:1.0` image, used by the challenge.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+Your IDs, addresses and durations will differ.
 
 ## 📂 1. The open files limit
 

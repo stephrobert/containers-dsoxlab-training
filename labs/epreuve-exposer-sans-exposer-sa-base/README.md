@@ -39,7 +39,7 @@ Two facts, and only the second is proof. All of the database's networks are
 declared **internal**, and above all the database has **no default route**,
 which is read inside the container.
 
-We do **not** attempt a connection to the outside. Measured on 2026-11-02: a
+We do **not** attempt a connection to the outside. Measured: a
 container on an internal network has no default route, where an ordinary
 container has one. An attempted connection would instead pass on a machine with
 no outbound access, so for the wrong reason, and would keep passing the day the

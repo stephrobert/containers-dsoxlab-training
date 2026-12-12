@@ -22,7 +22,7 @@ trompe pas.
 ## Pourquoi la pointe est bornée, et ce que cela a coûté de décider
 
 La pointe alloue par doublement jusqu'à dépasser une cible, puis rend la main :
-mesuré sur cette machine le 2026-11-02, cela plafonne à 256 Mo et l'hôte garde
+mesuré sur cette machine, cela plafonne à 256 Mo et l'hôte garde
 1,4 Go libre.
 
 Le premier dessin utilisait `tail /dev/zero`, qui alloue **sans fin**. Sur une VM

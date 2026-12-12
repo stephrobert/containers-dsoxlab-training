@@ -41,7 +41,7 @@ situation réelle : l'application a son nom à elle, écrit dans une configurati
 qu'on ne peut pas changer, et l'exploitation garde le sien, celui des journaux
 et des inventaires. **Un alias s'ajoute, il ne remplace pas.**
 
-Mesuré sur `docker.lab` le 2026-10-30 : un alias posé sur un réseau laisse le
+Mesuré sur `docker.lab` : un alias posé sur un réseau laisse le
 vrai nom résoudre. Les deux exigences sont donc satisfiables ensemble, et seul
 un renommage les oppose.
 

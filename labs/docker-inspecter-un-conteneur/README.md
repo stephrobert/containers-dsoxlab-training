@@ -13,7 +13,7 @@ dsoxlab run docker-inspecter-un-conteneur
 
 You are connected to `docker.lab`. The `greffier` container belongs to the challenge: leave it alone during the course.
 
-Outputs come from Docker 29.9.2 on Debian 13, on 8 December 2026. Your IDs, dates
+Your IDs, dates
 and durations will differ.
 
 ## ▶️ Start a practice server

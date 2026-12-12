@@ -12,7 +12,7 @@ dsoxlab run conteneur-limiter-a-la-main
 
 You work on `oci.lab`, a Debian 13 with no container engine. The lab prepares `/srv/quai` for the challenge: **do not touch it during the course**. Here everything happens in `essai-*` folders and objects.
 
-Outputs captured on a Debian 13 (kernel 6.12), on 9 December 2026. Process numbers and durations will differ.
+Process numbers and durations will differ.
 
 ## 🔎 1. Where your shell lives
 

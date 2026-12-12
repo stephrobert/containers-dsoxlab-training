@@ -14,8 +14,7 @@ dsoxlab run docker-premier-conteneur
 Vous êtes connecté à `docker.lab`. Le lab prépare une image, `lab-base:1.0`, et deux conteneurs : `vitrine` et `rebut`.
 Ils servent au challenge : **n'y touchez pas pendant le cours**.
 
-Sorties relevées avec Docker 29.9.2 sur Debian 13, le 8 décembre 2026. Les
-identifiants et les durées seront différents chez vous.
+Les identifiants et les durées seront différents chez vous.
 
 ## 👀 1. Voir les conteneurs
 

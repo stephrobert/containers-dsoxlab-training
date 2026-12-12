@@ -19,8 +19,7 @@ Four training labs already measure its moves, and two are tests themselves:
 | multi-stage | `images-build-multi-etapes` |
 | size | `images-optimiser-la-taille` |
 
-The overlap was reported and put to arbitration before writing, then assumed on
-2026-11-02. The reason is that **none of the four measures the chaining**. And
+The overlap was reported and put to arbitration before writing, then assumed. The reason is that **none of the four measures the chaining**. And
 chaining is what counts in production: a light image whose secret has leaked is
 worth nothing, and a clean image that serves only one architecture does not
 deploy.
@@ -28,7 +27,7 @@ deploy.
 ## What the bench established before writing
 
 Four points were uncertain, and each could have made the test unwritable. All
-were measured on 2026-11-02:
+were measured:
 
 - **`--build-arg` leaves the token in the history**: two occurrences. That is the
   delivered defect, and it is real;

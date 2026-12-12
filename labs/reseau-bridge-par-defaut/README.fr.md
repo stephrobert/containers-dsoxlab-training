@@ -12,8 +12,7 @@ dsoxlab run reseau-bridge-par-defaut
 
 Vous êtes connecté à `docker.lab`. Pendant le cours, ne touchez pas à `avant` et `arriere` : c'est pour le challenge.
 
-Les sorties viennent de Docker 29.9.2 sur Debian 13, le 8 décembre 2026. Vos
-identifiants, dates et durées seront différents.
+Vos identifiants, dates et durées seront différents.
 
 ## ▶️ Deux conteneurs
 

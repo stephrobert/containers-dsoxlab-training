@@ -12,7 +12,7 @@ dsoxlab run securite-socket-lecture-seule
 
 The lab prepares the `dsoxlab-socket-readonly` and `dsoxlab-socket-temoin` containers. They belong to the challenge: **do not touch them during the course**.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+Your IDs, addresses and durations will differ.
 
 ## 🎯 1. A target
 

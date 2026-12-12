@@ -11,8 +11,7 @@ cinq contrôles sont de poids égal, et **deux** sont critiques : c'est la seule
 
 ## Deux mesures ont fondé cette épreuve, et elles contredisent un conseil répandu
 
-**`NET_BIND_SERVICE` ne sert à rien dans un conteneur Docker.** Mesuré le
-2026-11-02 : un conteneur sans AUCUNE capability écoute parfaitement sur le port
+**`NET_BIND_SERVICE` ne sert à rien dans un conteneur Docker.** Mesuré : un conteneur sans AUCUNE capability écoute parfaitement sur le port
 80. La raison est que le démon pose `net.ipv4.ip_unprivileged_port_start = 0`
 dans le conteneur, ce qui rend tous les ports « non privilégiés ». Le conseil
 « tout retirer sauf NET_BIND_SERVICE », que l'on lit partout, ne retire donc rien

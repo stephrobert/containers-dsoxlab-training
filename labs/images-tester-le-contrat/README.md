@@ -12,7 +12,7 @@ dsoxlab run images-tester-le-contrat
 
 The lab prepares the `/opt/dsoxlab-images-tester-le-contrat` folder. It belongs to the challenge: **do not touch it during the course**.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+Your IDs, addresses and durations will differ.
 
 ## 🙈 1. A test that accepts everything
 

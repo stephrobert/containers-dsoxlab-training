@@ -12,7 +12,7 @@ dsoxlab run docker-contexte-ssh
 
 Le lab prépare un accès SSH nommé `dsoxlab-ssh-target` vers une seconde machine. Il sert au challenge.
 
-Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+Les identifiants, les adresses et les durées seront différents chez vous.
 
 ## 📋 1. Voir les contextes
 

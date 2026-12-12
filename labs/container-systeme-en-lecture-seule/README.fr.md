@@ -12,7 +12,7 @@ dsoxlab run container-systeme-en-lecture-seule
 
 Le lab prépare un service dans `/opt/dsoxlab-container-systeme-en-lecture-seule`. Il sert au challenge : **n'y touchez pas pendant le cours**.
 
-Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+Les identifiants, les adresses et les durées seront différents chez vous.
 
 ## ✍️ 1. Un conteneur normal écrit partout
 

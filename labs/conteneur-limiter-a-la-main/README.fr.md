@@ -12,7 +12,7 @@ dsoxlab run conteneur-limiter-a-la-main
 
 Vous travaillez sur `oci.lab`, une Debian 13 sans moteur de conteneurs. Le lab prépare `/srv/quai` pour le challenge : **n'y touchez pas pendant le cours**. Ici, tout se fait dans des dossiers et des objets `essai-*`.
 
-Sorties relevées sur une Debian 13 (noyau 6.12), le 9 décembre 2026. Les numéros de processus et les durées seront différents chez vous.
+Les numéros de processus et les durées seront différents chez vous.
 
 ## 🔎 1. Où vit votre shell
 

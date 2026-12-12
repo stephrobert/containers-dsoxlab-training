@@ -12,7 +12,7 @@ dsoxlab run image-lire-a-la-main
 
 Vous travaillez sur `oci.lab`, une Debian 13 sans moteur de conteneurs. Le lab prépare `/srv/suspect` pour le challenge : **n'y touchez pas pendant le cours**. Ici, tout se fait dans des dossiers et des objets `essai-*`.
 
-Sorties relevées avec skopeo et jq sur une Debian 13, le 9 décembre 2026. Les empreintes dépendent de l'image copiée ; ici, une Alpine 3.24.3.
+Les empreintes dépendent de l'image copiée ; ici, une Alpine 3.24.3.
 
 ## 📥 1. Copier une image dans un dossier
 

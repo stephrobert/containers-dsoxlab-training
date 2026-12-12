@@ -39,7 +39,7 @@ Deux faits, et le second seul fait preuve. Tous les réseaux de la base sont
 déclarés **internes**, et surtout la base **n'a aucune route par défaut**, ce
 qui se lit dans le conteneur.
 
-On ne tente **pas** une connexion vers l'extérieur. Mesuré le 2026-11-02 : un
+On ne tente **pas** une connexion vers l'extérieur. Mesuré : un
 conteneur sur un réseau interne n'a aucune route par défaut, là où un conteneur
 ordinaire en a une. Une tentative de connexion, elle, passerait au vert sur une
 machine privée d'accès sortant, donc pour la mauvaise raison, et le resterait le
