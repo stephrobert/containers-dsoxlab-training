@@ -12,7 +12,7 @@ dsoxlab run troubleshoot-conflit-de-port
 
 The lab prepares containers and holds ports 18200 and 18201. They belong to the challenge: **do not touch them during the course**.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+Your IDs, addresses and durations will differ.
 
 ## 💢 1. Trigger the conflict
 

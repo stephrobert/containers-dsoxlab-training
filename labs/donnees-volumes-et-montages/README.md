@@ -12,7 +12,7 @@ dsoxlab run donnees-volumes-et-montages
 
 The lab prepares the `archive` container and the `coffre-donnees` volume. They belong to the challenge: **do not touch them during the course**.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+Your IDs, addresses and durations will differ.
 
 ## 💨 1. The data leaves with the container
 

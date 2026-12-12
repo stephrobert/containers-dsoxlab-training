@@ -14,7 +14,7 @@ dsoxlab run docker-premier-conteneur
 You are connected to `docker.lab`. The lab prepares an image, `lab-base:1.0`, and two containers: `vitrine` and
 `rebut`. They belong to the challenge: **leave them alone during the course**.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 8 December 2026. Your IDs
+Your IDs
 and durations will differ.
 
 ## 👀 1. List containers

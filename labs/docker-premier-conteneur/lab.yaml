@@ -39,3 +39,16 @@ validation:
   # conteneur supprimé sont des états du moteur, pas de la machine. Le déclarer
   # serait annoncer une garantie que le lab ne mesure pas.
   persistence_after_reboot: false
+criteria:
+  - id: lancement
+    tests: [test_un_conteneur_a_ete_lance_et_tourne]
+    label: A container was started and is running
+  - id: journaux
+    tests: [test_les_journaux_du_conteneur_portent_la_ligne_demandee]
+    label: Its logs carry the requested line
+  - id: arret
+    tests: [test_le_conteneur_en_service_a_ete_arrete]
+    label: The running container was stopped
+  - id: suppression
+    tests: [test_le_conteneur_au_rebut_a_ete_supprime]
+    label: The discarded container was removed

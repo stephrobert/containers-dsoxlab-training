@@ -12,7 +12,7 @@ The HTTP repository serves only the isolated VM network; its TLS is not
 measured. Trials restore its state and remove their own builder.
 The supplied secret is purely educational and is never committed.
 
-Measured on this bench on 2026-11-01: passing through `ARG` fails metadata
+Measured on this bench: passing through `ARG` fails metadata
 inspection; `COPY` then `rm` fails archive inspection; the secret mount leaves
 no detected occurrence. The runtime cycle gives 0/3 before, 3/3 after, then
 0/3 after resetting.

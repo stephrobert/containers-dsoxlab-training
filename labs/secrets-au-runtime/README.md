@@ -12,7 +12,7 @@ dsoxlab run secrets-au-runtime
 
 The lab prepares a service in `/opt/dsoxlab-secrets-au-runtime`. It belongs to the challenge: **do not touch it during the course**.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+Your IDs, addresses and durations will differ.
 
 ## 🔑 1. A fake secret
 

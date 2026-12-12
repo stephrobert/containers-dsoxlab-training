@@ -60,7 +60,7 @@ actually arrived.
 a stylistic precaution: they are two distinct facts, and only the second
 protects the host.
 
-Nine forms measured on 2026-11-02 against Docker 29.9.2 and Compose 5.6.1, and
+Nine forms measured against Docker 29.9.2 and Compose 5.6.1, and
 the result runs against intuition. `mem_limit` at service level **and**
 `deploy.resources.limits.memory` both give `HostConfig.Memory` 67108864 for 64M:
 the form is not the trap. A key written at the wrong level is not one either,
@@ -79,7 +79,7 @@ value can be there and never apply, for instance on a container created before
 the change. The only question that matters is "does it come back?".
 
 It is **not** answered by killing, and that is what the "Frame resources and
-restarts" lesson teaches. Measured on 2026-11-02: after a `docker kill` on a
+restarts" lesson teaches. Measured: after a `docker kill` on a
 container with `restart: unless-stopped`, the engine treats the stop as
 **wanted**, the container stays `exited`, and the restart counter is still at
 zero twenty seconds later. A `docker exec kill -9 1` does nothing either, since

@@ -12,7 +12,7 @@ dsoxlab run image-scan-de-vulnerabilites
 
 The lab prepares a service in `/opt/lab-image-scan`. It belongs to the challenge: **do not touch it during the course**.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+Your IDs, addresses and durations will differ.
 
 ## 📦 1. Read the packages without running the image
 

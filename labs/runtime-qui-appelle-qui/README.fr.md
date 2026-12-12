@@ -12,7 +12,7 @@ dsoxlab run runtime-qui-appelle-qui
 
 Vous travaillez sur `oci.lab`, une Debian 13 sans moteur de conteneurs. Le lab prépare `/srv/reponses` pour le challenge : **n'y touchez pas pendant le cours**. Ici, tout se fait dans des dossiers et des objets `essai-*`.
 
-Sorties relevées avec Podman 5.4.2, conmon 2.1.12, crun 1.21, runc 1.5.2 et containerd 2.4.2 sur une Debian 13, le 9 décembre 2026. Les numéros de processus seront différents chez vous.
+Les numéros de processus seront différents chez vous.
 
 ## 🐙 1. Un conteneur Podman, runtime au choix
 

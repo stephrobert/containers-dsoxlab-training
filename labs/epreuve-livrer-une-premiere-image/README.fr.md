@@ -47,7 +47,7 @@ l'image de base, et le lab se mettrait alors à **refuser du travail juste**.
 
 Mais relever une taille ne suffisait pas, et c'est une mesure qui l'a dit.
 L'énoncé n'impose **aucune base**, et le seuil était calculé sur `alpine` :
-relevé le 2026-11-03 avec le contenu réel de ce lab, il valait 27,9 Mo, quand
+relevé avec le contenu réel de ce lab, il valait 27,9 Mo, quand
 une image **parfaitement propre** bâtie sur `debian:13-slim` pèse 117,7 Mo. Elle
 échouait donc de 90 Mo, pour avoir choisi une base que le module autorise.
 

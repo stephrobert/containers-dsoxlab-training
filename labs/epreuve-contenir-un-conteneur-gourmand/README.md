@@ -22,7 +22,7 @@ it.
 ## Why the pointe is bounded, and what deciding that cost
 
 The pointe allocates by doubling until it passes a target, then returns: measured
-on this machine on 2026-11-02, it tops out at 256 MB and the host keeps 1.4 GB
+on this machine, it tops out at 256 MB and the host keeps 1.4 GB
 free.
 
 The first design used `tail /dev/zero`, which allocates **endlessly**. On a 2 GB

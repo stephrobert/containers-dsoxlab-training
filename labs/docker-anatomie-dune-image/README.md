@@ -12,7 +12,7 @@ dsoxlab run docker-anatomie-dune-image
 
 You are connected to `docker.lab`. During the course, leave `greffe:1.0` and `greffe:2.0` alone: that is for the challenge.
 
-Outputs come from Docker 29.9.2 on Debian 13, on 8 December 2026. Your IDs, dates
+Your IDs, dates
 and durations will differ.
 
 ## 🏗️ 1. Build an image

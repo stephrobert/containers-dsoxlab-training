@@ -12,7 +12,7 @@ dsoxlab run runtime-lancer-un-bundle
 
 Vous travaillez sur `oci.lab`, une Debian 13 sans moteur de conteneurs. Le lab prépare `/srv/oci-busybox` pour le challenge : **n'y touchez pas pendant le cours**. Ici, tout se fait dans des dossiers et des objets `essai-*`.
 
-Sorties relevées avec runc 1.5.2, umoci 0.4.7 et skopeo sur une Debian 13, le 9 décembre 2026. Les numéros de processus seront différents chez vous.
+Les numéros de processus seront différents chez vous.
 
 ## 📥 1. Une image dans un dossier
 

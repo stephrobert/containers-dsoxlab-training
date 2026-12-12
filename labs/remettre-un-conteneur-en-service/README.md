@@ -40,7 +40,7 @@ situation: the application has its own name, written in a configuration that
 cannot be changed, and operations keeps theirs, the one in the logs and the
 inventories. **An alias is added, it does not replace.**
 
-Measured on `docker.lab` on 2026-10-30: an alias set on a network leaves the
+Measured on `docker.lab`: an alias set on a network leaves the
 real name resolving. So both requirements can be satisfied together, and only a
 rename sets them against each other.
 

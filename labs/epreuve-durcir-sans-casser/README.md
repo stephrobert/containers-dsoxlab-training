@@ -11,7 +11,7 @@ test in the catalogue in that case.
 
 ## Two measurements founded this test, and they contradict common advice
 
-**`NET_BIND_SERVICE` is useless in a Docker container.** Measured on 2026-11-02:
+**`NET_BIND_SERVICE` is useless in a Docker container.** Measured:
 a container with NO capability at all listens perfectly well on port 80. The
 reason is that the daemon sets `net.ipv4.ip_unprivileged_port_start = 0` inside
 the container, which makes every port "unprivileged". The advice "drop everything

@@ -21,7 +21,7 @@ l'éditeur republie le tag, le lab refuserait du travail juste.
 
 Le `setup.yaml` lit donc l'index au moment du `run` et consigne le digest de
 l'entrée `linux/amd64` dans `/root/.epreuve-sans-moteur.json`. Le contrôle
-compare à cette valeur. Mesuré le 2026-12-01 avec skopeo 1.18.0 : la copie
+compare à cette valeur. Mesuré avec skopeo 1.18.0 : la copie
 vers un layout OCI garde ce digest tel quel, sans option.
 
 Le contrôle ne peut pas distinguer une copie par le tag d'une copie par le
@@ -45,7 +45,7 @@ sinon le reçu ne se vérifie plus après un déplacement du layout.
 Écrire `memory.limit` dans `config.json` ne prouve pas que le noyau l'applique.
 Le contrôle part du PID que rapporte `runc state`, lit son cgroup dans
 `/proc/<pid>/cgroup`, puis la valeur de `memory.max` à cet endroit. Il ne
-suppose aucun chemin : mesuré le 2026-12-01 avec runc 1.1.15, le cgroup est
+suppose aucun chemin : mesuré avec runc 1.1.15, le cgroup est
 créé sous la tranche de l'utilisateur qui a lancé `sudo`, pas sous
 `system.slice`.
 

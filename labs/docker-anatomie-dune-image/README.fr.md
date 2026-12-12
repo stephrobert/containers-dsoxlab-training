@@ -13,8 +13,7 @@ dsoxlab run docker-anatomie-dune-image
 
 Vous êtes connecté à `docker.lab`. Pendant le cours, ne touchez pas à `greffe:1.0` et `greffe:2.0` : c'est pour le challenge.
 
-Les sorties viennent de Docker 29.9.2 sur Debian 13, le 8 décembre 2026. Vos
-identifiants, dates et durées seront différents.
+Vos identifiants, dates et durées seront différents.
 
 ## 🏗️ 1. Construire une image
 

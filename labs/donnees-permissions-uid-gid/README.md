@@ -12,7 +12,7 @@ dsoxlab run donnees-permissions-uid-gid
 
 The lab prepares `/srv/echanges` and the `collecte`, `controle` and `visiteur` containers. They belong to the challenge: **do not touch them during the course**.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+Your IDs, addresses and durations will differ.
 
 ## 🪪 1. Who is the container?
 

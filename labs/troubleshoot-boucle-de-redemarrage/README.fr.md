@@ -12,7 +12,7 @@ dsoxlab run troubleshoot-boucle-de-redemarrage
 
 Le lab prépare `appli-plafond`, `appli-sans-fin` et `appli-saine`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
 
-Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+Les identifiants, les adresses et les durées seront différents chez vous.
 
 ## 🔁 1. Créer une boucle
 

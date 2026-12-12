@@ -32,8 +32,7 @@ A size hard-coded into the test would expire at the first update of the base
 image, and the lab would then start **rejecting correct work**.
 
 But recording a size was not enough, and a measurement said so. The brief
-imposes **no base**, and the threshold was computed on `alpine`: measured on
-2026-11-03 with this lab's real content, it came to 27.9 MB, while a
+imposes **no base**, and the threshold was computed on `alpine`: measured with this lab's real content, it came to 27.9 MB, while a
 **perfectly clean** image built on `debian:13-slim` weighs 117.7 MB. It failed
 by 90 MB, for choosing a base the module allows.
 

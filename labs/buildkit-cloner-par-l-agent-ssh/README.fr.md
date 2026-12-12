@@ -12,7 +12,7 @@ dsoxlab run buildkit-cloner-par-l-agent-ssh
 
 Le lab prépare un serveur Git et une clé dans `/opt/lab-buildkit-agent`. Ils servent au challenge : **n'y touchez pas pendant le cours**. Le cours lance son propre serveur, sur le port `2297`.
 
-Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+Les identifiants, les adresses et les durées seront différents chez vous.
 
 ## 🔐 1. Une clé et un agent
 

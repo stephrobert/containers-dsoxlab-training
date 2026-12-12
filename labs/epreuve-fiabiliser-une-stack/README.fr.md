@@ -63,7 +63,7 @@ secret est bien arrivé.
 une précaution de style : ce sont deux faits distincts, et seul le second protège
 l'hôte.
 
-Neuf formes mesurées le 2026-11-02 sur Docker 29.9.2 et Compose 5.6.1, et le
+Neuf formes mesurées sur Docker 29.9.2 et Compose 5.6.1, et le
 résultat va contre l'intuition. `mem_limit` au niveau du service **et**
 `deploy.resources.limits.memory` donnent tous **deux** `HostConfig.Memory` à
 67108864 pour 64M : la forme n'est pas le piège. Une clé écrite au mauvais
@@ -83,7 +83,7 @@ peut être présente et ne jamais s'appliquer, par exemple sur un conteneur cré
 avant le changement. La seule question qui compte est « revient-il ? ».
 
 Elle ne se répond **pas** en tuant, et c'est ce que la leçon « Encadrer
-ressources et redémarrage » enseigne. Mesuré le 2026-11-02 : après un
+ressources et redémarrage » enseigne. Mesuré : après un
 `docker kill` sur un conteneur en `restart: unless-stopped`, le moteur traite
 l'arrêt comme **voulu**, le conteneur reste `exited` et le compteur de
 redémarrages est encore à zéro vingt secondes plus tard. Un

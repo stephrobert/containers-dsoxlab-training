@@ -13,7 +13,7 @@ dsoxlab run container-signaux-et-pid-1
 
 You are connected to `docker.lab`. During the course, leave `fragile` and `/opt/lab-signaux` alone: that is for the challenge.
 
-Outputs come from Docker 29.9.2 on Debian 13, on 8 December 2026. Your IDs, dates
+Your IDs, dates
 and durations will differ.
 
 ## 🐢 1. A container that is slow to stop

@@ -22,7 +22,7 @@ Quatre labs d'entraînement mesurent déjà ses gestes, et deux sont eux-mêmes 
 | taille | `images-optimiser-la-taille` |
 
 Le recouvrement a été relevé et porté à l'arbitrage avant l'écriture, puis
-assumé le 2026-11-02. La raison est que **aucun des quatre ne mesure
+assumé. La raison est que **aucun des quatre ne mesure
 l'enchaînement**. Or c'est l'enchaînement qui compte en production : une image
 légère dont le secret a fui ne vaut rien, et une image propre qui ne sert qu'une
 architecture ne se déploie pas.
@@ -30,7 +30,7 @@ architecture ne se déploie pas.
 ## Ce que le banc a établi avant l'écriture
 
 Quatre points étaient incertains, et chacun pouvait rendre l'épreuve
-inécrivable. Tous ont été mesurés le 2026-11-02 :
+inécrivable. Tous ont été mesurés :
 
 - **`--build-arg` laisse le jeton dans l'historique** : deux occurrences. C'est
   le défaut livré, et il est réel ;

@@ -12,7 +12,7 @@ dsoxlab run docker-configurer-le-demon
 
 The lab prepares its objects on `docker.lab`. They belong to the challenge: **do not touch them during the course**.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+Your IDs, addresses and durations will differ.
 
 ## 💾 1. Keep a copy
 

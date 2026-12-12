@@ -12,7 +12,7 @@ dsoxlab run compose-sauver-et-restaurer
 
 Le lab prépare ses images et le dossier `/opt/lab-sauver-restaurer`. Ils servent au challenge : **n'y touchez pas pendant le cours**.
 
-Sorties relevées avec Docker 29.9.2 sur Debian 13, le 9 décembre 2026. Les identifiants, les adresses et les durées seront différents chez vous.
+Les identifiants, les adresses et les durées seront différents chez vous.
 
 ## 🌱 1. Une base avec un tableau et un rôle
 

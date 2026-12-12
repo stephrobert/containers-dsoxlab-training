@@ -12,7 +12,7 @@ dsoxlab run runtime-qui-appelle-qui
 
 You work on `oci.lab`, a Debian 13 with no container engine. The lab prepares `/srv/reponses` for the challenge: **do not touch it during the course**. Here everything happens in `essai-*` folders and objects.
 
-Outputs captured with Podman 5.4.2, conmon 2.1.12, crun 1.21, runc 1.5.2 and containerd 2.4.2 on a Debian 13, on 9 December 2026. Process numbers will differ.
+Process numbers will differ.
 
 ## 🐙 1. A Podman container, runtime of your choice
 

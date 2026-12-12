@@ -14,8 +14,7 @@ dsoxlab run docker-verifier-son-moteur
 Vous êtes connecté à `docker.lab`. Sur cette machine, Docker est en panne **exprès** : c'est le challenge. Pendant le
 cours, regardez-le sans le réparer.
 
-Les sorties viennent de Docker 29.9.2 sur Debian 13, le 8 décembre 2026. Vos
-identifiants, dates et durées seront différents.
+Vos identifiants, dates et durées seront différents.
 
 ## 🔍 1. Le client répond-il ?
 

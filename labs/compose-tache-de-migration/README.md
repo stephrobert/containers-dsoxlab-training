@@ -12,7 +12,7 @@ dsoxlab run compose-tache-de-migration
 
 The lab prepares its images and the `/opt/lab-compose-migrate` folder. They belong to the challenge: **do not touch them during the course**.
 
-Outputs captured with Docker 29.9.2 on Debian 13, on 9 December 2026. Your IDs, addresses and durations will differ.
+Your IDs, addresses and durations will differ.
 
 ## 📝 1. Two services, one of them short-lived
 

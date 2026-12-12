@@ -13,8 +13,7 @@ dsoxlab run container-entrypoint-et-cmd
 
 Vous êtes connecté à `docker.lab`. Pendant le cours, ne touchez pas à `img-cmd` et `img-entrypoint` : c'est pour le challenge.
 
-Les sorties viennent de Docker 29.9.2 sur Debian 13, le 8 décembre 2026. Vos
-identifiants, dates et durées seront différents.
+Vos identifiants, dates et durées seront différents.
 
 ## 📁 Préparer un dossier
 

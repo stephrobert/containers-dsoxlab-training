@@ -13,8 +13,7 @@ dsoxlab run docker-cycle-de-vie
 
 Vous êtes connecté à `docker.lab`. Vous travaillez sur des conteneurs `essai-`. Ne touchez pas aux autres : ils servent au challenge.
 
-Les sorties viennent de Docker 29.9.2 sur Debian 13, le 8 décembre 2026. Vos
-identifiants, dates et durées seront différents.
+Vos identifiants, dates et durées seront différents.
 
 ## ▶️ 1. Lancer un conteneur qui reste en marche
 
